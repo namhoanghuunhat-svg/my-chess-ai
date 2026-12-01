@@ -1,6 +1,9 @@
 import chess
+import math
 import random
 import time
+
+rng = random.SystemRandom()
 
 PIECE_VALUES = {
     chess.PAWN: 100,
@@ -86,12 +89,29 @@ PST_MAP = {
     chess.KING: KING_PST
 }
 
+BOT_STYLES = {
+    400:  {"random_prob": 0.72, "spread": 260.0, "jitter": 95, "aggression": 0.8},
+    600:  {"random_prob": 0.52, "spread": 180.0, "jitter": 70, "aggression": 1.0},
+    800:  {"random_prob": 0.34, "spread": 125.0, "jitter": 50, "aggression": 1.25},
+    1000: {"random_prob": 0.18, "spread": 85.0,  "jitter": 35, "aggression": 1.05},
+    1200: {"random_prob": 0.08, "spread": 55.0,  "jitter": 24, "aggression": 1.15},
+    1400: {"random_prob": 0.03, "spread": 38.0,  "jitter": 16, "aggression": 1.35},
+    1600: {"random_prob": 0.00, "spread": 28.0,  "jitter": 11, "aggression": 1.20},
+    1800: {"random_prob": 0.00, "spread": 20.0,  "jitter": 7,  "aggression": 1.30},
+    2000: {"random_prob": 0.00, "spread": 14.0,  "jitter": 4,  "aggression": 1.15}
+}
+
 
 class SearchTimeout(Exception):
     pass
 
 
-def evaluate_board(board: chess.Board) -> int:
+def get_bot_style(elo: int):
+    closest_key = min(BOT_STYLES.keys(), key=lambda k: abs(k - elo))
+    return BOT_STYLES[closest_key]
+
+
+def evaluate_board(board: chess.Board, aggression: float = 1.0) -> int:
     if board.is_checkmate():
         return -99999 if board.turn == chess.WHITE else 99999
     if board.is_stalemate() or board.is_insufficient_material() or board.can_claim_threefold_repetition():
@@ -103,14 +123,16 @@ def evaluate_board(board: chess.Board) -> int:
         pst = PST_MAP[piece.piece_type]
         if piece.color == chess.WHITE:
             mirror_sq = chess.square_mirror(sq)
-            score += val + pst[mirror_sq]
+            positional = int(pst[mirror_sq] * aggression)
+            score += val + positional
         else:
-            score -= val + pst[sq]
+            positional = int(pst[sq] * aggression)
+            score -= val + positional
     return score
 
 
-def order_moves(board: chess.Board):
-    moves = list(board.legal_moves)
+def order_moves(board: chess.Board, moves=None):
+    move_list = list(moves) if moves is not None else list(board.legal_moves)
 
     def move_priority(move):
         priority = 0
@@ -122,25 +144,29 @@ def order_moves(board: chess.Board):
             priority += 1000 + v_val - (a_val // 10)
         if move.promotion:
             priority += 800
+        if board.gives_check(move):
+            priority += 250
+        # Thêm chút ngẫu nhiên nhỏ cho các nước đồng hạng để không cố định thứ tự duyệt
+        priority += rng.randint(0, 12)
         return priority
 
-    moves.sort(key=move_priority, reverse=True)
-    return moves
+    move_list.sort(key=move_priority, reverse=True)
+    return move_list
 
 
-def minimax(board: chess.Board, depth: int, alpha: int, beta: int, maximizing: bool, deadline: float) -> int:
+def minimax(board: chess.Board, depth: int, alpha: int, beta: int, maximizing: bool, deadline: float, aggression: float) -> int:
     if time.monotonic() > deadline:
         raise SearchTimeout()
 
     if depth == 0 or board.is_game_over():
-        return evaluate_board(board)
+        return evaluate_board(board, aggression=aggression)
 
     moves = order_moves(board)
     if maximizing:
         max_eval = -100000
         for move in moves:
             board.push(move)
-            ev = minimax(board, depth - 1, alpha, beta, False, deadline)
+            ev = minimax(board, depth - 1, alpha, beta, False, deadline, aggression)
             board.pop()
             if ev > max_eval:
                 max_eval = ev
@@ -153,7 +179,7 @@ def minimax(board: chess.Board, depth: int, alpha: int, beta: int, maximizing: b
         min_eval = 100000
         for move in moves:
             board.push(move)
-            ev = minimax(board, depth - 1, alpha, beta, True, deadline)
+            ev = minimax(board, depth - 1, alpha, beta, True, deadline, aggression)
             board.pop()
             if ev < min_eval:
                 min_eval = ev
@@ -164,55 +190,88 @@ def minimax(board: chess.Board, depth: int, alpha: int, beta: int, maximizing: b
         return min_eval
 
 
-def get_best_move(board: chess.Board, max_depth: int = 3, time_limit: float = 4.0):
+def weighted_choice_from_scores(scored_moves, maximizing: bool, spread: float):
+    if not scored_moves:
+        return None, 0
+
+    best_score = max(s for _, s in scored_moves) if maximizing else min(s for _, s in scored_moves)
+
+    # Quy đổi chênh lệch so với nước tốt nhất thành trọng số xác suất (tránh overflow với số lớn)
+    weights = []
+    for move, score in scored_moves:
+        loss = (best_score - score) if maximizing else (score - best_score)
+        loss = max(0.0, min(loss, 2000.0))
+        w = math.exp(-loss / max(spread, 1.0))
+        weights.append(w)
+
+    total_w = sum(weights)
+    if total_w <= 0 or math.isnan(total_w):
+        chosen_move, chosen_score = rng.choice(scored_moves)
+        return chosen_move, chosen_score
+
+    chosen_move, chosen_score = rng.choices(scored_moves, weights=weights, k=1)[0]
+    return chosen_move, chosen_score
+
+
+def search_candidate_moves(board: chess.Board, max_depth: int, time_limit: float, jitter: int, aggression: float):
     legal_moves = order_moves(board)
     if not legal_moves:
-        return None, evaluate_board(board)
-
-    # Khai cuộc nhanh ở 2 nước đầu tiên để phản hồi tức thì trên server miễn phí
-    if board.fullmove_number == 1 and board.turn == chess.WHITE:
-        opening_uci = random.choice(["e2e4", "d2d4", "c2c4", "g1f3"])
-        mv = chess.Move.from_uci(opening_uci)
-        if mv in legal_moves:
-            return mv, 25
+        return [], evaluate_board(board, aggression=aggression)
 
     maximizing = (board.turn == chess.WHITE)
-    best_move = legal_moves[0]
-    best_eval = evaluate_board(board)
     deadline = time.monotonic() + time_limit
 
-    # Iterative deepening: tính từ depth 1 tăng dần, hết giờ thì trả kết quả tốt nhất đã tính xong
+    # Khởi tạo điểm cơ sở ở depth 1 để luôn có danh sách nước hợp lệ nếu hết giờ sớm
+    scored_moves = []
+    for move in legal_moves:
+        board.push(move)
+        ev = evaluate_board(board, aggression=aggression) + rng.randint(-jitter, jitter)
+        board.pop()
+        scored_moves.append((move, ev))
+
     for current_depth in range(1, max_depth + 1):
         try:
-            iter_best_move = best_move
-            iter_best_eval = -100000 if maximizing else 100000
+            current_round_scores = []
             alpha = -100000
             beta = 100000
 
             for move in legal_moves:
                 board.push(move)
-                ev = minimax(board, current_depth - 1, alpha, beta, not maximizing, deadline)
+                ev = minimax(board, current_depth - 1, alpha, beta, not maximizing, deadline, aggression)
                 board.pop()
 
+                noisy_ev = ev + rng.randint(-jitter, jitter)
+                current_round_scores.append((move, noisy_ev))
+
                 if maximizing:
-                    if ev > iter_best_eval:
-                        iter_best_eval = ev
-                        iter_best_move = move
                     if ev > alpha:
                         alpha = ev
                 else:
-                    if ev < iter_best_eval:
-                        iter_best_eval = ev
-                        iter_best_move = move
                     if ev < beta:
                         beta = ev
 
-            best_move = iter_best_move
-            best_eval = iter_best_eval
+            if current_round_scores:
+                scored_moves = current_round_scores
         except SearchTimeout:
             break
 
-    return best_move, best_eval
+    return scored_moves, evaluate_board(board, aggression=aggression)
+
+
+def get_best_move(board: chess.Board, max_depth: int = 3, time_limit: float = 4.0):
+    scored_moves, fallback_eval = search_candidate_moves(
+        board,
+        max_depth=max_depth,
+        time_limit=time_limit,
+        jitter=10,
+        aggression=1.15
+    )
+    if not scored_moves:
+        return None, fallback_eval
+
+    maximizing = (board.turn == chess.WHITE)
+    chosen_move, chosen_score = weighted_choice_from_scores(scored_moves, maximizing=maximizing, spread=22.0)
+    return chosen_move, chosen_score
 
 
 def get_move_for_elo(board: chess.Board, elo: int):
@@ -220,53 +279,40 @@ def get_move_for_elo(board: chess.Board, elo: int):
     if not legal_moves:
         return None, evaluate_board(board)
 
-    if elo <= 400:
-        if random.random() < 0.65:
-            mv = random.choice(legal_moves)
-            board.push(mv)
-            ev = evaluate_board(board)
-            board.pop()
-            return mv, ev
-        return get_best_move(board, max_depth=1, time_limit=1.0)
+    style = get_bot_style(elo)
+    maximizing = (board.turn == chess.WHITE)
 
-    elif elo <= 600:
-        if random.random() < 0.45:
-            mv = random.choice(legal_moves)
-            board.push(mv)
-            ev = evaluate_board(board)
-            board.pop()
-            return mv, ev
-        return get_best_move(board, max_depth=1, time_limit=1.2)
+    if rng.random() < style["random_prob"]:
+        mv = rng.choice(legal_moves)
+        board.push(mv)
+        ev = evaluate_board(board, aggression=style["aggression"])
+        board.pop()
+        return mv, ev
 
-    elif elo <= 800:
-        if random.random() < 0.28:
-            mv = random.choice(legal_moves)
-            board.push(mv)
-            ev = evaluate_board(board)
-            board.pop()
-            return mv, ev
-        return get_best_move(board, max_depth=2, time_limit=1.5)
-
+    if elo <= 600:
+        depth, budget = 1, 1.0
     elif elo <= 1000:
-        if random.random() < 0.15:
-            mv = random.choice(legal_moves)
-            board.push(mv)
-            ev = evaluate_board(board)
-            board.pop()
-            return mv, ev
-        return get_best_move(board, max_depth=2, time_limit=2.0)
-
-    elif elo <= 1200:
-        return get_best_move(board, max_depth=2, time_limit=2.5)
-
+        depth, budget = 2, 1.6
     elif elo <= 1400:
-        return get_best_move(board, max_depth=3, time_limit=3.0)
-
-    elif elo <= 1600:
-        return get_best_move(board, max_depth=3, time_limit=3.5)
-
+        depth, budget = 2, 2.4
     elif elo <= 1800:
-        return get_best_move(board, max_depth=3, time_limit=4.0)
+        depth, budget = 3, 3.4
+    else:
+        depth, budget = 3, 4.2
 
-    else:  # 2000 Elo
-        return get_best_move(board, max_depth=4, time_limit=4.5)
+    scored_moves, fallback_eval = search_candidate_moves(
+        board,
+        max_depth=depth,
+        time_limit=budget,
+        jitter=style["jitter"],
+        aggression=style["aggression"]
+    )
+    if not scored_moves:
+        return None, fallback_eval
+
+    chosen_move, chosen_score = weighted_choice_from_scores(
+        scored_moves,
+        maximizing=maximizing,
+        spread=style["spread"]
+    )
+    return chosen_move, chosen_score
