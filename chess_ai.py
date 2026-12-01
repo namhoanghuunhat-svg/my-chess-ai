@@ -1,8 +1,7 @@
 import chess
+import chess.engine
 import os
 import random
-import shutil
-from stockfish import Stockfish
 
 rng = random.SystemRandom()
 
@@ -15,121 +14,116 @@ PIECE_VALUES = {
     chess.KING: 20000
 }
 
-OPENING_BOOK = {
-    "": ["e2e4", "d2d4", "c2c4", "g1f3"],
-    "e2e4": ["c7c5", "e7e5", "e7e6", "c7c6", "d7d6", "g8f6"],
-    "d2d4": ["g8f6", "d7d5", "e7e6"],
-    "c2c4": ["e7e5", "g8f6", "c7c5"],
-    "g1f3": ["d7d5", "g8f6", "c7c5"],
-    "e2e4 e7e5": ["g1f3", "f1c4", "b1c3"],
-    "e2e4 e7e5 g1f3": ["b8c6", "g8f6"],
-    "e2e4 c7c5": ["g1f3", "b1c3", "c2c3"],
-    "d2d4 d7d5": ["c2c4", "g1f3", "c1f4"],
-    "d2d4 g8f6": ["c2c4", "g1f3", "c1f4"]
-}
 
-
-def find_stockfish_binary():
-    for candidate in ["stockfish", "/usr/games/stockfish", "/usr/bin/stockfish", "/usr/local/bin/stockfish"]:
-        found = shutil.which(candidate) if not candidate.startswith("/") else (candidate if os.path.exists(candidate) else None)
-        if found:
-            return found
+def find_stockfish_path():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    sf_dir = os.path.join(base_dir, "sf_bin")
+    if os.path.isdir(sf_dir):
+        for root, _, files in os.walk(sf_dir):
+            for fname in sorted(files):
+                if fname.endswith(".gz") or fname.endswith(".tar") or fname.endswith(".nnue") or fname.endswith(".txt") or fname.endswith(".md"):
+                    continue
+                full_path = os.path.join(root, fname)
+                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                    return full_path
     return None
 
 
-STOCKFISH_PATH = find_stockfish_binary()
+STOCKFISH_PATH = find_stockfish_path()
 
 
-def evaluate_board(board: chess.Board) -> int:
+def _eval_to_cp(score_obj: chess.engine.PovScore, turn: chess.Color) -> int:
+    white_score = score_obj.white()
+    if white_score.is_mate():
+        mate_in = white_score.mate()
+        if mate_in is None:
+            return 0
+        return 99999 if mate_in > 0 else -99999
+    cp = white_score.score(mate_score=99999)
+    return cp if cp is not None else 0
+
+
+def _fallback_evaluate(board: chess.Board) -> int:
     if board.is_checkmate():
         return -99999 if board.turn == chess.WHITE else 99999
     if board.is_stalemate() or board.is_insufficient_material() or board.can_claim_threefold_repetition():
         return 0
-    score = 0
+    total = 0
     for piece in board.piece_map().values():
         val = PIECE_VALUES[piece.piece_type]
-        score += val if piece.color == chess.WHITE else -val
-    return score
+        total += val if piece.color == chess.WHITE else -val
+    return total
 
 
-def get_book_move(board: chess.Board):
-    history_key = " ".join(m.uci() for m in board.move_stack)
-    candidates = OPENING_BOOK.get(history_key)
-    if not candidates:
-        return None
-    legal = set(board.legal_moves)
-    valid = [chess.Move.from_uci(u) for u in candidates if chess.Move.from_uci(u) in legal]
-    return rng.choice(valid) if valid else None
-
-
-def get_best_move(board: chess.Board, max_depth: int = 12, time_limit: float = 0.8):
-    if STOCKFISH_PATH:
-        try:
-            sf = Stockfish(path=STOCKFISH_PATH, depth=max_depth, parameters={"Threads": 1, "Hash": 32})
-            sf.set_fen_position(board.fen())
-            best_uci = sf.get_best_move_time(int(time_limit * 1000))
-            if best_uci:
-                mv = chess.Move.from_uci(best_uci)
-                ev_info = sf.get_evaluation()
-                if ev_info["type"] == "cp":
-                    ev = ev_info["value"]
-                else:
-                    ev = 99999 if ev_info["value"] > 0 else -99999
-                return mv, ev
-        except Exception:
-            pass
-
+def get_best_move(board: chess.Board, max_depth: int = 14, time_limit: float = 1.0):
     legal_moves = list(board.legal_moves)
     if not legal_moves:
-        return None, evaluate_board(board)
-    return rng.choice(legal_moves), evaluate_board(board)
+        return None, _fallback_evaluate(board)
+
+    if STOCKFISH_PATH:
+        engine = None
+        try:
+            engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
+            engine.configure({"Threads": 1, "Hash": 16})
+            result = engine.play(board, chess.engine.Limit(time=time_limit, depth=max_depth))
+            info = engine.analyse(board, chess.engine.Limit(time=min(0.4, time_limit), depth=max(6, min(12, max_depth))))
+            ev = _eval_to_cp(info["score"], board.turn) if "score" in info else 0
+            if result.move in legal_moves:
+                return result.move, ev
+        except Exception:
+            pass
+        finally:
+            if engine is not None:
+                try:
+                    engine.quit()
+                except Exception:
+                    pass
+
+    mv = rng.choice(legal_moves)
+    return mv, _fallback_evaluate(board)
 
 
 def get_move_for_elo(board: chess.Board, elo: int):
     legal_moves = list(board.legal_moves)
     if not legal_moves:
-        return None, evaluate_board(board)
-
-    if elo >= 1200:
-        book_mv = get_book_move(board)
-        if book_mv is not None:
-            board.push(book_mv)
-            ev = evaluate_board(board)
-            board.pop()
-            return book_mv, ev
+        return None, _fallback_evaluate(board)
 
     if STOCKFISH_PATH:
+        engine = None
         try:
-            clamped_elo = max(1320, min(2800, elo)) if elo >= 1320 else 1320
-            sf = Stockfish(
-                path=STOCKFISH_PATH,
-                depth=12 if elo >= 1600 else 8,
-                parameters={
-                    "Threads": 1,
-                    "Hash": 32,
-                    "UCI_LimitStrength": True,
-                    "UCI_Elo": clamped_elo
-                }
-            )
-            sf.set_fen_position(board.fen())
+            engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
+            # Stockfish UCI_Elo hỗ trợ giới hạn Elo trực tiếp (thường từ ~1320 trở lên)
+            clamped_elo = max(1320, min(2850, int(elo)))
+            engine.configure({
+                "Threads": 1,
+                "Hash": 16,
+                "UCI_LimitStrength": True,
+                "UCI_Elo": clamped_elo
+            })
 
+            # Với các mức dưới 1320 Elo, kết hợp thêm xác suất lệch nước để giữ đúng bậc yếu hơn
             if elo < 1320:
-                blunder_rate = max(0.08, (1320 - elo) / 1400.0)
-                if rng.random() < blunder_rate:
+                blunder_chance = max(0.05, min(0.65, (1320 - elo) / 1500.0))
+                if rng.random() < blunder_chance:
                     mv = rng.choice(legal_moves)
                     board.push(mv)
-                    ev = evaluate_board(board)
+                    ev = _fallback_evaluate(board)
                     board.pop()
                     return mv, ev
 
-            think_ms = 250 if elo <= 1200 else (450 if elo <= 1600 else 750)
-            best_uci = sf.get_best_move_time(think_ms)
-            if best_uci:
-                mv = chess.Move.from_uci(best_uci)
-                ev_info = sf.get_evaluation()
-                ev = ev_info["value"] if ev_info["type"] == "cp" else (99999 if ev_info["value"] > 0 else -99999)
-                return mv, ev
+            think_time = 0.25 if elo <= 1200 else (0.5 if elo <= 1600 else 0.9)
+            result = engine.play(board, chess.engine.Limit(time=think_time))
+            info = engine.analyse(board, chess.engine.Limit(time=0.25))
+            ev = _eval_to_cp(info["score"], board.turn) if "score" in info else 0
+            if result.move in legal_moves:
+                return result.move, ev
         except Exception:
             pass
+        finally:
+            if engine is not None:
+                try:
+                    engine.quit()
+                except Exception:
+                    pass
 
     return get_best_move(board, max_depth=10, time_limit=0.6)
