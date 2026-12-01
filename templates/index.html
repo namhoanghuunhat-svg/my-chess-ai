@@ -2205,7 +2205,7 @@
         }
     }
 
-    function makeAIMove() {
+    function makeAIMove(retryCount = 0) {
         if (!gameActive || game.game_over()) return;
         const currentSession = gameSessionId;
         const eloToUse = activeGameElo || document.getElementById('eloSelect').value;
@@ -2220,7 +2220,10 @@
                 elo: parseInt(eloToUse, 10)
             })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error('Server HTTP ' + res.status);
+            return res.json();
+        })
         .then(data => {
             if (!gameActive || currentSession !== gameSessionId) return;
             isThinking = false;
@@ -2245,6 +2248,16 @@
             }
             if (!checkGameEnd()) {
                 updateStatus();
+            }
+        })
+        .catch(() => {
+            if (!gameActive || currentSession !== gameSessionId) return;
+            if (retryCount < 2) {
+                document.getElementById('activeStatus').innerText = 'AI is waking up, retrying...';
+                setTimeout(() => makeAIMove(retryCount + 1), 2500);
+            } else {
+                isThinking = false;
+                document.getElementById('activeStatus').innerText = 'Connection timeout. Click Resign or start a new game.';
             }
         });
     }
