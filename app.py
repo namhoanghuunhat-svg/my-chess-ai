@@ -1,6 +1,14 @@
 from flask import Flask, render_template, request, jsonify
 import chess
-from chess_ai import get_best_move, get_move_for_elo
+import chess.engine
+from chess_ai import (
+    STOCKFISH_PATH,
+    _eval_to_cp,
+    _evaluate_position,
+    get_best_move,
+    get_move_for_elo,
+    review_game_moves,
+)
 
 app = Flask(__name__)
 
@@ -28,18 +36,56 @@ def classify_move(loss_for_mover, ply_index=None, san_move=None):
         if allowed and clean_san in allowed and loss_for_mover <= 1.25:
             return "book"
 
-    if loss_for_mover <= 0.05:
+    if loss_for_mover <= 0.15:
         return "best"
-    elif loss_for_mover <= 0.30:
+    elif loss_for_mover <= 0.40:
+        return "excellent"
+    elif loss_for_mover <= 0.90:
         return "good"
-    elif loss_for_mover <= 0.75:
+    elif loss_for_mover <= 1.60:
         return "decent"
-    elif loss_for_mover <= 1.50:
-        return "inaccuracy"
     elif loss_for_mover <= 3.00:
         return "mistake"
     else:
         return "blunder"
+
+
+def _evaluate_with_stockfish_pair(board_before: chess.Board, board_after: chess.Board, time_limit: float = 0.25):
+    """Mở Stockfish 1 lần duy nhất để đánh giá cả trước và sau nước đi."""
+    if not STOCKFISH_PATH:
+        best_mv, best_cp = get_best_move(board_before, max_depth=3, time_limit=1.0)
+        if board_after.is_game_over():
+            after_cp = 99999 if (board_after.is_checkmate() and not board_after.turn) else (-99999 if board_after.is_checkmate() else 0)
+        else:
+            after_cp = _evaluate_position(board_after)
+        return best_mv, best_cp / 100.0, after_cp / 100.0
+
+    engine = None
+    try:
+        engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
+        engine.configure({"Threads": 1, "Hash": 16})
+
+        pre_info = engine.analyse(board_before, chess.engine.Limit(time=time_limit))
+        best_cp = _eval_to_cp(pre_info["score"]) if "score" in pre_info else 0
+        pv_moves = pre_info.get("pv", [])
+        best_mv = pv_moves[0] if pv_moves else None
+
+        if board_after.is_game_over():
+            if board_after.is_checkmate():
+                after_cp = 99999 if not board_after.turn else -99999
+            else:
+                after_cp = 0
+        else:
+            post_info = engine.analyse(board_after, chess.engine.Limit(time=time_limit))
+            after_cp = _eval_to_cp(post_info["score"]) if "score" in post_info else 0
+
+        return best_mv, best_cp / 100.0, after_cp / 100.0
+    finally:
+        if engine is not None:
+            try:
+                engine.quit()
+            except Exception:
+                pass
 
 
 @app.route("/")
@@ -52,7 +98,7 @@ def ai_move():
     data = request.json or {}
     fen = data.get("fen")
     elo = data.get("elo")
-    depth = int(data.get("depth", 3))
+    depth = int(data.get("depth", 16))
 
     board = chess.Board(fen)
     if board.is_game_over():
@@ -61,7 +107,7 @@ def ai_move():
     if elo is not None:
         move, eval_score = get_move_for_elo(board, int(elo))
     else:
-        move, eval_score = get_best_move(board, depth)
+        move, eval_score = get_best_move(board, max_depth=depth, time_limit=2.0)
 
     return jsonify({
         "move": move.uci() if move else None,
@@ -80,20 +126,12 @@ def analyze_move():
 
     try:
         board_before = chess.Board(fen_before)
+        board_after = chess.Board(fen_after)
         mover_is_white = (board_before.turn == chess.WHITE)
 
-        best_move, best_eval_cp = get_best_move(board_before, 2)
-        best_eval = best_eval_cp / 100.0
-
-        board_after = chess.Board(fen_after)
-        if board_after.is_game_over():
-            if board_after.is_checkmate():
-                after_eval = 99.0 if not board_after.turn else -99.0
-            else:
-                after_eval = 0.0
-        else:
-            _, after_eval_cp = get_best_move(board_after, 2)
-            after_eval = after_eval_cp / 100.0
+        best_move, best_eval, after_eval = _evaluate_with_stockfish_pair(
+            board_before, board_after, time_limit=0.25
+        )
 
         loss = (best_eval - after_eval) if mover_is_white else (after_eval - best_eval)
         loss = max(0.0, loss)
@@ -111,6 +149,16 @@ def analyze_move():
             "eval_after": 0.0,
             "error": str(e)
         }), 200
+
+
+@app.route("/game_review", methods=["POST"])
+def game_review():
+    data = request.json or {}
+    moves = data.get("moves", [])
+    if not isinstance(moves, list):
+        return jsonify({"error": "moves must be a list"}), 400
+    result = review_game_moves(moves, time_per_move=0.2)
+    return jsonify(result)
 
 
 if __name__ == "__main__":
