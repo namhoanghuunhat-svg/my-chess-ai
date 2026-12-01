@@ -15,17 +15,17 @@
             height: 100vh;
             width: 100vw;
             margin: 0;
-            gap: 28px;
-            padding: 16px 24px;
+            gap: 20px;
+            padding: 12px 18px;
             overflow: hidden;
         }
         #board-stage {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 10px;
         }
         #eval-bar {
-            width: 28px;
+            width: 26px;
             background-color: #403d39;
             border-radius: 5px;
             overflow: hidden;
@@ -43,7 +43,7 @@
         #board-column {
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
             flex-shrink: 0;
         }
         .player-bar {
@@ -52,9 +52,9 @@
             justify-content: space-between;
             gap: 12px;
             background-color: #262421;
-            padding: 8px 12px;
+            padding: 7px 12px;
             border-radius: 7px;
-            min-height: 46px;
+            min-height: 44px;
         }
         .player-identity {
             display: flex;
@@ -63,13 +63,13 @@
             min-width: 0;
         }
         .avatar-circle {
-            width: 32px;
-            height: 32px;
+            width: 30px;
+            height: 30px;
             border-radius: 7px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 17px;
+            font-size: 16px;
             font-weight: 800;
             background-color: #3b3835;
             border: 1px solid #524e4a;
@@ -82,7 +82,7 @@
             object-fit: cover;
         }
         .player-name {
-            font-size: 14.5px;
+            font-size: 14px;
             font-weight: 700;
             white-space: nowrap;
             overflow: hidden;
@@ -101,12 +101,12 @@
             gap: 2px;
         }
         .captured-piece-img {
-            width: 20px;
-            height: 20px;
+            width: 19px;
+            height: 19px;
             object-fit: contain;
         }
         .advantage-tag {
-            font-size: 12.5px;
+            font-size: 12px;
             font-weight: 800;
             color: #d4d1cc;
             margin-left: 4px;
@@ -230,14 +230,14 @@
         .outcome-draw { background-color: #6b7280; }
         .panel {
             background-color: #262421;
-            padding: 22px;
+            padding: 18px;
             border-radius: 10px;
-            width: 440px;
-            max-width: 44vw;
-            max-height: 94vh;
+            width: 390px;
+            max-width: 38vw;
+            max-height: 95vh;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
             box-shadow: 0 6px 20px rgba(0,0,0,0.45);
             flex-shrink: 0;
             overflow-y: auto;
@@ -248,15 +248,40 @@
             justify-content: space-between;
             gap: 10px;
         }
-        h2 { margin: 0; font-size: 22px; }
-        .mini-icon-actions { display: flex; gap: 8px; }
+        h2 { margin: 0; font-size: 20px; }
+        .mini-icon-actions { display: flex; gap: 6px; }
         .icon-btn {
             background: #3a3734;
-            padding: 7px 12px;
-            font-size: 13px;
+            padding: 7px 10px;
+            font-size: 14px;
             border-radius: 6px;
+            line-height: 1;
         }
         .icon-btn:hover { background: #4e4a46; }
+        .active-moves-panel {
+            background-color: #211f1d;
+            border: 1px solid #383532;
+            border-radius: 8px;
+            padding: 10px;
+            min-height: 220px;
+            max-height: 360px;
+            overflow-y: auto;
+            font-size: 13.5px;
+        }
+        .symbol-toolbar {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .symbol-btn {
+            padding: 11px 8px;
+            font-size: 18px;
+            line-height: 1;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
         .review-card {
             background-color: #211f1d;
             border: 1px solid #383532;
@@ -393,18 +418,18 @@
         }
         .status-box {
             background-color: #302e2b;
-            padding: 11px 13px;
+            padding: 10px 12px;
             border-radius: 6px;
-            font-size: 14px;
-            line-height: 1.5;
+            font-size: 13.5px;
+            line-height: 1.45;
         }
         .moves-box {
             background-color: #302e2b;
             border-radius: 6px;
-            padding: 10px 12px;
-            max-height: 155px;
+            padding: 8px 10px;
+            max-height: 145px;
             overflow-y: auto;
-            font-size: 13.5px;
+            font-size: 13px;
         }
         .moves-grid {
             display: grid;
@@ -416,7 +441,7 @@
         .move-token {
             background: #262421;
             border-radius: 5px;
-            padding: 4px 8px;
+            padding: 5px 8px;
             font-weight: 600;
             cursor: pointer;
             white-space: nowrap;
@@ -750,8 +775,8 @@
     <div class="panel-top-bar">
         <h2 id="panelTitle">Chess AI Engine</h2>
         <div class="mini-icon-actions">
-            <button class="icon-btn" onclick="openSettings()">Settings</button>
-            <button class="icon-btn" onclick="toggleFullscreen()">F11</button>
+            <button class="icon-btn" title="Settings" onclick="openSettings()">⚙</button>
+            <button class="icon-btn" title="Fullscreen" onclick="toggleFullscreen()">⛶</button>
         </div>
     </div>
 
@@ -773,17 +798,17 @@
         <button id="btnBlack" onclick="startGame('b')">Play (Black)</button>
     </div>
 
-    <div id="activeSection" class="hidden" style="display: flex; flex-direction: column; gap: 9px;">
+    <div id="activeSection" class="hidden" style="display: flex; flex-direction: column; gap: 9px; flex: 1;">
         <div class="status-box" id="activeStatus">White to move</div>
-        <button class="resign" onclick="resignGame()">Resign</button>
-        <div class="nav-row">
-            <button class="secondary" onclick="stepInGame(-1)">< Prev</button>
-            <button class="secondary" onclick="stepInGame(1)">Next ></button>
-        </div>
-        <button id="btnReturnLive" class="return-live hidden" onclick="returnToLiveGame()">Return to Current Move</button>
-        <div class="moves-box hidden" id="activeMovesBox">
+        <div class="active-moves-panel" id="activeMovesBox">
             <div class="moves-grid" id="activeMovesList"></div>
         </div>
+        <div class="symbol-toolbar">
+            <button class="symbol-btn resign" title="Resign" onclick="resignGame()">🏳</button>
+            <button class="symbol-btn secondary" title="Previous Move" onclick="stepInGame(-1)">↩</button>
+            <button class="symbol-btn secondary" title="Next Move" onclick="stepInGame(1)">↪</button>
+        </div>
+        <button id="btnReturnLive" class="symbol-btn return-live hidden" title="Current Move" onclick="returnToLiveGame()">⏭</button>
     </div>
 
     <div id="postGameSummarySection" class="hidden" style="display: flex; flex-direction: column; gap: 9px;">
@@ -1477,9 +1502,9 @@
     let viewIndex = 0;
 
     function resizeBoard() {
-        const panelWidth = Math.min(440, Math.floor(window.innerWidth * 0.44));
-        const availableForBoard = window.innerWidth - panelWidth - 130;
-        const size = Math.floor(Math.max(320, Math.min(window.innerHeight * 0.80, availableForBoard)));
+        const panelWidth = Math.min(390, Math.floor(window.innerWidth * 0.38));
+        const availableForBoard = window.innerWidth - panelWidth - 96;
+        const size = Math.floor(Math.max(340, Math.min(window.innerHeight * 0.85, availableForBoard)));
 
         const boardEl = document.getElementById('board');
         boardEl.style.width = size + 'px';
@@ -1547,10 +1572,14 @@
                 container.appendChild(document.createElement('div'));
             }
         }
+
+        const parentBox = container.parentElement;
+        if (parentBox) {
+            parentBox.scrollTop = parentBox.scrollHeight;
+        }
     }
 
     function syncMovesLists(activeIdx) {
-        document.getElementById('activeMovesBox').classList.toggle('hidden', snapshots.length <= 1);
         renderMovesGridInto('activeMovesList', activeIdx);
         renderMovesGridInto('reviewMovesList', activeIdx);
     }
@@ -1583,7 +1612,7 @@
         renderBoard(snap.fen, null, false);
 
         if (viewingPastMove) {
-            document.getElementById('activeStatus').innerText = `Viewing move ${clamped} / ${snapshots.length - 1} (Read-only)`;
+            document.getElementById('activeStatus').innerText = `${clamped} / ${snapshots.length - 1}`;
         } else {
             updateStatus();
         }
@@ -2257,7 +2286,7 @@
                 setTimeout(() => makeAIMove(retryCount + 1), 2500);
             } else {
                 isThinking = false;
-                document.getElementById('activeStatus').innerText = 'Connection timeout. Click Resign or start a new game.';
+                document.getElementById('activeStatus').innerText = 'Connection timeout.';
             }
         });
     }
