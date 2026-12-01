@@ -1,129 +1,95 @@
-import chess
-import chess.engine
-import os
-import random
-
-rng = random.SystemRandom()
-
-PIECE_VALUES = {
-    chess.PAWN: 100,
-    chess.KNIGHT: 320,
-    chess.BISHOP: 330,
-    chess.ROOK: 500,
-    chess.QUEEN: 900,
-    chess.KING: 20000
-}
-
-
-def find_stockfish_path():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    sf_dir = os.path.join(base_dir, "sf_bin")
-    if os.path.isdir(sf_dir):
-        for root, _, files in os.walk(sf_dir):
-            for fname in sorted(files):
-                if fname.endswith(".gz") or fname.endswith(".tar") or fname.endswith(".nnue") or fname.endswith(".txt") or fname.endswith(".md"):
-                    continue
-                full_path = os.path.join(root, fname)
-                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                    return full_path
-    return None
+def _classify_move(cp_loss: int, is_book: bool = False) -> str:
+    if is_book:
+        return "Book"
+    if cp_loss <= 15:
+        return "Best"
+    if cp_loss <= 40:
+        return "Excellent"
+    if cp_loss <= 90:
+        return "Good"
+    if cp_loss <= 160:
+        return "Decent"
+    if cp_loss <= 300:
+        return "Mistake"
+    return "Blunder"
 
 
-STOCKFISH_PATH = find_stockfish_path()
+def review_game_moves(moves_uci: list[str], time_per_move: float = 0.2):
+    """
+    Phân tích từng nước đi trong danh sách UCI.
+    Trả về danh sách kết quả cho từng nước và đường đánh giá (eval_cp) theo lượt.
+    """
+    board = chess.Board()
+    reviews = []
+    eval_history = [0]
 
+    if not STOCKFISH_PATH:
+        for idx, uci_str in enumerate(moves_uci):
+            mv = chess.Move.from_uci(uci_str)
+            if mv not in board.legal_moves:
+                break
+            board.push(mv)
+            sc = _evaluate_position(board)
+            eval_history.append(sc)
+            reviews.append({
+                "ply": idx + 1,
+                "move": uci_str,
+                "san": board.peek().uci(),
+                "classification": "Good",
+                "eval_cp": sc,
+                "best_move": None
+            })
+        return {"reviews": reviews, "eval_history": eval_history, "engine_used": False}
 
-def _eval_to_cp(score_obj: chess.engine.PovScore, turn: chess.Color) -> int:
-    white_score = score_obj.white()
-    if white_score.is_mate():
-        mate_in = white_score.mate()
-        if mate_in is None:
-            return 0
-        return 99999 if mate_in > 0 else -99999
-    cp = white_score.score(mate_score=99999)
-    return cp if cp is not None else 0
+    engine = None
+    try:
+        engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
+        engine.configure({"Threads": 1, "Hash": 16})
 
+        for idx, uci_str in enumerate(moves_uci):
+            mv = chess.Move.from_uci(uci_str)
+            if mv not in board.legal_moves:
+                break
 
-def _fallback_evaluate(board: chess.Board) -> int:
-    if board.is_checkmate():
-        return -99999 if board.turn == chess.WHITE else 99999
-    if board.is_stalemate() or board.is_insufficient_material() or board.can_claim_threefold_repetition():
-        return 0
-    total = 0
-    for piece in board.piece_map().values():
-        val = PIECE_VALUES[piece.piece_type]
-        total += val if piece.color == chess.WHITE else -val
-    return total
+            mover_is_white = (board.turn == chess.WHITE)
 
+            # Điểm tốt nhất trước khi đi (từ góc nhìn người sắp đi)
+            pre_info = engine.analyse(board, chess.engine.Limit(time=time_per_move))
+            pre_pov = pre_info["score"].white() if "score" in pre_info else None
+            best_mv_obj = pre_info.get("pv", [None])[0]
+            best_move_uci = best_mv_obj.uci() if best_mv_obj else None
 
-def get_best_move(board: chess.Board, max_depth: int = 14, time_limit: float = 1.0):
-    legal_moves = list(board.legal_moves)
-    if not legal_moves:
-        return None, _fallback_evaluate(board)
+            if pre_pov is not None:
+                best_cp_for_mover = pre_pov.score(mate_score=99999) if mover_is_white else -pre_pov.score(mate_score=99999)
+                best_cp_for_mover = best_cp_for_mover if best_cp_for_mover is not None else 0
+            else:
+                best_cp_for_mover = 0
 
-    if STOCKFISH_PATH:
-        engine = None
-        try:
-            engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
-            engine.configure({"Threads": 1, "Hash": 16})
-            result = engine.play(board, chess.engine.Limit(time=time_limit, depth=max_depth))
-            info = engine.analyse(board, chess.engine.Limit(time=min(0.4, time_limit), depth=max(6, min(12, max_depth))))
-            ev = _eval_to_cp(info["score"], board.turn) if "score" in info else 0
-            if result.move in legal_moves:
-                return result.move, ev
-        except Exception:
-            pass
-        finally:
-            if engine is not None:
-                try:
-                    engine.quit()
-                except Exception:
-                    pass
+            # Thực hiện nước đi thực tế rồi đánh giá thế cờ sau đó
+            board.push(mv)
+            post_info = engine.analyse(board, chess.engine.Limit(time=time_per_move))
+            post_white_cp = _eval_to_cp(post_info["score"]) if "score" in post_info else 0
+            eval_history.append(post_white_cp)
 
-    mv = rng.choice(legal_moves)
-    return mv, _fallback_evaluate(board)
+            actual_cp_for_mover = post_white_cp if mover_is_white else -post_white_cp
+            cp_loss = max(0, best_cp_for_mover - actual_cp_for_mover)
 
+            is_book = (idx < 8 and cp_loss <= 35)
+            label = _classify_move(cp_loss, is_book=is_book)
 
-def get_move_for_elo(board: chess.Board, elo: int):
-    legal_moves = list(board.legal_moves)
-    if not legal_moves:
-        return None, _fallback_evaluate(board)
-
-    if STOCKFISH_PATH:
-        engine = None
-        try:
-            engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
-            # Stockfish UCI_Elo hỗ trợ giới hạn Elo trực tiếp (thường từ ~1320 trở lên)
-            clamped_elo = max(1320, min(2850, int(elo)))
-            engine.configure({
-                "Threads": 1,
-                "Hash": 16,
-                "UCI_LimitStrength": True,
-                "UCI_Elo": clamped_elo
+            reviews.append({
+                "ply": idx + 1,
+                "move": uci_str,
+                "classification": label,
+                "cp_loss": cp_loss,
+                "eval_cp": post_white_cp,
+                "best_move": best_move_uci
             })
 
-            # Với các mức dưới 1320 Elo, kết hợp thêm xác suất lệch nước để giữ đúng bậc yếu hơn
-            if elo < 1320:
-                blunder_chance = max(0.05, min(0.65, (1320 - elo) / 1500.0))
-                if rng.random() < blunder_chance:
-                    mv = rng.choice(legal_moves)
-                    board.push(mv)
-                    ev = _fallback_evaluate(board)
-                    board.pop()
-                    return mv, ev
-
-            think_time = 0.25 if elo <= 1200 else (0.5 if elo <= 1600 else 0.9)
-            result = engine.play(board, chess.engine.Limit(time=think_time))
-            info = engine.analyse(board, chess.engine.Limit(time=0.25))
-            ev = _eval_to_cp(info["score"], board.turn) if "score" in info else 0
-            if result.move in legal_moves:
-                return result.move, ev
-        except Exception:
-            pass
-        finally:
-            if engine is not None:
-                try:
-                    engine.quit()
-                except Exception:
-                    pass
-
-    return get_best_move(board, max_depth=10, time_limit=0.6)
+        return {"reviews": reviews, "eval_history": eval_history, "engine_used": True}
+    finally:
+        if engine is not None:
+            try:
+                engine.quit()
+            except Exception:
+                pass
