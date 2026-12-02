@@ -168,6 +168,21 @@
             pointer-events: none;
         }
         .piece.dragging-origin { opacity: 0.3; }
+        .piece.slide-hidden { opacity: 0; }
+        #slide-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9998;
+        }
+        .sliding-piece {
+            position: fixed;
+            object-fit: contain;
+            pointer-events: none;
+            will-change: transform;
+            transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+            filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.35));
+        }
         #drag-ghost {
             position: fixed;
             z-index: 9999;
@@ -506,7 +521,6 @@
         }
         .hidden { display: none !important; }
 
-        /* Promotion Modal */
         #promotion-backdrop {
             position: fixed;
             inset: 0;
@@ -749,6 +763,7 @@
 <body>
 
 <img id="drag-ghost" alt="dragging piece">
+<div id="slide-layer"></div>
 
 <div id="board-stage">
     <div id="eval-bar"><div id="eval-fill"></div></div>
@@ -1498,6 +1513,8 @@
     let legalTargets = [];
     let lastMove = null;
     let isThinking = false;
+    let isAnimating = false;
+    let slidingToSquare = null;
     let gameActive = false;
     let isInStepReview = false;
     let viewingPastMove = false;
@@ -1519,10 +1536,68 @@
     let viewIndex = 0;
 
     function canHumanControlTurn() {
-        if (!gameActive || pendingPromotion || viewingPastMove || game.game_over() || isThinking) {
+        if (!gameActive || pendingPromotion || viewingPastMove || isAnimating || game.game_over() || isThinking) {
             return false;
         }
         return isTwoPlayerMode || game.turn() === playerColor;
+    }
+
+    function getSquareCenter(sq) {
+        const cell = document.querySelector(`#board .square[data-sq="${sq}"]`);
+        if (!cell) return null;
+        const r = cell.getBoundingClientRect();
+        return {
+            cx: r.left + r.width / 2,
+            cy: r.top + r.height / 2,
+            size: r.width * 0.86
+        };
+    }
+
+    function animatePieceMove(fromSq, toSq, pieceKey, onDone) {
+        const startPos = getSquareCenter(fromSq);
+        const endPos = getSquareCenter(toSq);
+        if (!startPos || !endPos || (startPos.cx === endPos.cx && startPos.cy === endPos.cy)) {
+            onDone();
+            return;
+        }
+
+        isAnimating = true;
+        slidingToSquare = toSq;
+        renderBoard();
+
+        const layer = document.getElementById('slide-layer');
+        const img = document.createElement('img');
+        img.className = 'sliding-piece';
+        img.style.width = startPos.size + 'px';
+        img.style.height = startPos.size + 'px';
+        img.style.left = (startPos.cx - startPos.size / 2) + 'px';
+        img.style.top = (startPos.cy - startPos.size / 2) + 'px';
+        img.style.transform = 'translate3d(0px, 0px, 0px)';
+        applyPieceImageWithFallback(img, pieceKey, currentSettings.pieceSet);
+        layer.appendChild(img);
+
+        const dx = endPos.cx - startPos.cx;
+        const dy = endPos.cy - startPos.cy;
+
+        let finished = false;
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            img.remove();
+            isAnimating = false;
+            slidingToSquare = null;
+            renderBoard();
+            onDone();
+        };
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                img.style.transform = `translate3d(${dx}px, ${dy}px, 0px)`;
+            });
+        });
+
+        img.addEventListener('transitionend', finish, { once: true });
+        setTimeout(finish, 210);
     }
 
     function resizeBoard() {
@@ -1960,6 +2035,8 @@
         winnerColor = outcomeWinner;
         gameResultText = customMessage;
         isThinking = false;
+        isAnimating = false;
+        slidingToSquare = null;
         selectedSquare = null;
         legalTargets = [];
 
@@ -2036,7 +2113,7 @@
                 const info = pendingPromotion;
                 closePromotionModal();
                 if (info) {
-                    commitPlayerMove(info.fromSq, info.toSq, opt.code);
+                    commitPlayerMove(info.fromSq, info.toSq, opt.code, true);
                 }
             };
             container.appendChild(btn);
@@ -2050,31 +2127,41 @@
         document.getElementById('promotion-backdrop').classList.add('hidden');
     }
 
-    function commitPlayerMove(fromSq, toSq, promotionPiece = 'q') {
+    function commitPlayerMove(fromSq, toSq, promotionPiece = 'q', shouldSlide = true) {
         const colorBefore = game.turn();
+        const pieceBefore = game.get(fromSq);
+        const movingKey = pieceBefore ? (pieceBefore.color + (promotionPiece || pieceBefore.type)) : null;
         const move = game.move({ from: fromSq, to: toSq, promotion: promotionPiece });
         selectedSquare = null;
         legalTargets = [];
-        if (move) {
-            lastMove = { from: move.from, to: move.to };
-            recordMoveSnapshot(move, colorBefore, 0);
-            updatePlayerBars(snapshots.length - 1);
-            syncMovesLists(snapshots.length - 1);
+        if (!move) return false;
+
+        lastMove = { from: move.from, to: move.to };
+        recordMoveSnapshot(move, colorBefore, 0);
+        updatePlayerBars(snapshots.length - 1);
+        syncMovesLists(snapshots.length - 1);
+
+        const afterMoveStep = () => {
             const ended = game.in_checkmate() || game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material();
             playMoveSound(move, game.in_check(), ended);
-            renderBoard();
             if (!checkGameEnd()) {
                 updateStatus();
                 if (!isTwoPlayerMode) {
                     setTimeout(makeAIMove, 150);
                 }
             }
-            return true;
+        };
+
+        renderBoard();
+        if (shouldSlide && movingKey) {
+            animatePieceMove(move.from, move.to, movingKey, afterMoveStep);
+        } else {
+            afterMoveStep();
         }
-        return false;
+        return true;
     }
 
-    function executePlayerMove(fromSq, toSq) {
+    function executePlayerMove(fromSq, toSq, shouldSlide = true) {
         if (isPromotionMove(fromSq, toSq)) {
             selectedSquare = null;
             legalTargets = [];
@@ -2082,7 +2169,7 @@
             openPromotionModal(fromSq, toSq);
             return true;
         }
-        return commitPlayerMove(fromSq, toSq, 'q');
+        return commitPlayerMove(fromSq, toSq, 'q', shouldSlide);
     }
 
     function endDragVisuals() {
@@ -2156,7 +2243,7 @@
         }
 
         if (dropSq && dropSq !== fromSq && legalTargets.includes(dropSq)) {
-            executePlayerMove(fromSq, dropSq);
+            executePlayerMove(fromSq, dropSq, false);
             return;
         }
 
@@ -2174,12 +2261,13 @@
         const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
         const ranks = playerColor === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
         const orderedFiles = playerColor === 'w' ? files : [...files].reverse();
-        const canInteract = gameActive && !pendingPromotion && !viewingPastMove;
+        const canInteract = gameActive && !pendingPromotion && !viewingPastMove && !isAnimating;
 
         for (let r = 0; r < 8; r++) {
             for (let c = 0; c < 8; c++) {
                 const sq = orderedFiles[c] + ranks[r];
                 const cell = document.createElement('div');
+                cell.dataset.sq = sq;
                 const fileIndex = files.indexOf(orderedFiles[c]);
                 const isLight = (ranks[r] + fileIndex) % 2 === 0;
                 cell.className = 'square ' + (isLight ? 'light' : 'dark');
@@ -2212,6 +2300,9 @@
                     img.className = 'piece';
                     if (isDragging && sq === dragFromSquare) {
                         img.classList.add('dragging-origin');
+                    }
+                    if (!customFen && isAnimating && sq === slidingToSquare) {
+                        img.classList.add('slide-hidden');
                     }
                     applyPieceImageWithFallback(img, piece.color + piece.type, currentSettings.pieceSet);
                     img.alt = piece.type;
@@ -2248,7 +2339,7 @@
         const activeSide = game.turn();
 
         if (selectedSquare && legalTargets.includes(sq)) {
-            executePlayerMove(selectedSquare, sq);
+            executePlayerMove(selectedSquare, sq, true);
             return;
         }
 
@@ -2286,26 +2377,41 @@
             if (isTwoPlayerMode || !gameActive || currentSession !== gameSessionId) return;
             isThinking = false;
             let movedObj = null;
+            let movingKey = null;
             const colorBefore = game.turn();
             if (data.move) {
                 const from = data.move.substring(0, 2);
                 const to = data.move.substring(2, 4);
                 const promo = data.move.length > 4 ? data.move[4] : 'q';
+                const pieceBefore = game.get(from);
+                movingKey = pieceBefore ? (pieceBefore.color + (data.move.length > 4 ? promo : pieceBefore.type)) : null;
                 movedObj = game.move({ from, to, promotion: promo });
                 if (movedObj) {
                     lastMove = { from: movedObj.from, to: movedObj.to };
                     recordMoveSnapshot(movedObj, colorBefore, data.eval);
                 }
             }
-            const ended = game.in_checkmate() || game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material();
-            playMoveSound(movedObj, game.in_check(), ended);
             updatePlayerBars(snapshots.length - 1);
             syncMovesLists(snapshots.length - 1);
+
+            const afterAiMove = () => {
+                if (!gameActive || currentSession !== gameSessionId) return;
+                const ended = game.in_checkmate() || game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material();
+                playMoveSound(movedObj, game.in_check(), ended);
+                if (!checkGameEnd()) {
+                    updateStatus();
+                }
+            };
+
             if (!viewingPastMove) {
                 renderBoard();
-            }
-            if (!checkGameEnd()) {
-                updateStatus();
+                if (movedObj && movingKey) {
+                    animatePieceMove(movedObj.from, movedObj.to, movingKey, afterAiMove);
+                } else {
+                    afterAiMove();
+                }
+            } else {
+                afterAiMove();
             }
         })
         .catch(() => {
@@ -2324,6 +2430,7 @@
         ensureAudioReady();
         closePromotionModal();
         endDragVisuals();
+        document.getElementById('slide-layer').innerHTML = '';
         gameSessionId++;
         isTwoPlayerMode = twoPlayers;
         playerColor = color;
@@ -2338,6 +2445,8 @@
         legalTargets = [];
         lastMove = null;
         isThinking = false;
+        isAnimating = false;
+        slidingToSquare = null;
         gameActive = true;
 
         snapshots = [{ fen: game.fen(), from: null, to: null, san: null, moverColor: null, eval: 0, captured: null, capturedColor: null }];
