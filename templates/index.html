@@ -469,6 +469,8 @@
         }
         button { cursor: pointer; background-color: #81b64c; }
         button:hover { background-color: #95cc5e; }
+        button.two-player-btn { background-color: #4f6d8a; }
+        button.two-player-btn:hover { background-color: #6082a3; }
         button.start-review { background-color: #81b64c; font-size: 15.5px; padding: 12px; }
         button.start-review:hover { background-color: #94cb5e; }
         button.new-game-btn { background-color: #3a3734; }
@@ -796,6 +798,7 @@
         </select>
         <button id="btnWhite" onclick="startGame('w')">Play (White)</button>
         <button id="btnBlack" onclick="startGame('b')">Play (Black)</button>
+        <button id="btnTwoPlayers" class="two-player-btn" onclick="startTwoPlayerGame()">2 Players (1 Device)</button>
     </div>
 
     <div id="activeSection" class="hidden" style="display: flex; flex-direction: column; gap: 9px; flex: 1;">
@@ -830,6 +833,7 @@
             </select>
             <button onclick="startGame('w')">Play (White)</button>
             <button onclick="startGame('b')">Play (Black)</button>
+            <button class="two-player-btn" onclick="startTwoPlayerGame()">2 Players (1 Device)</button>
         </div>
         <button class="start-review" onclick="enterStepReview()">Start Review</button>
     </div>
@@ -1014,6 +1018,7 @@
     let currentSettings = loadSettings();
     let draftSettings = { ...currentSettings };
     let activeGameElo = null;
+    let isTwoPlayerMode = false;
 
     function getActiveBotProfile() {
         const val = (gameActive && activeGameElo) ? activeGameElo : document.getElementById('eloSelect').value;
@@ -1227,10 +1232,22 @@
     }
 
     function updatePlayerBars(activeSnapIdx = null) {
-        const bot = getActiveBotProfile();
-        const botColor = playerColor === 'w' ? 'b' : 'w';
         const idxToUse = activeSnapIdx !== null ? activeSnapIdx : (viewingPastMove ? viewIndex : snapshots.length - 1);
         const capState = computeCapturedState(idxToUse);
+
+        if (isTwoPlayerMode) {
+            document.getElementById('topAvatar').innerText = '♟️';
+            document.getElementById('topName').innerText = 'Player 2 (Black)';
+            document.getElementById('topCaptured').innerHTML = renderCapturedHtml(capState.blackCaptured, 'w', capState.blackAdvantage);
+
+            document.getElementById('bottomAvatar').innerText = currentSettings.playerAvatar;
+            document.getElementById('bottomName').innerText = `${currentSettings.playerName} (White)`;
+            document.getElementById('bottomCaptured').innerHTML = renderCapturedHtml(capState.whiteCaptured, 'b', capState.whiteAdvantage);
+            return;
+        }
+
+        const bot = getActiveBotProfile();
+        const botColor = playerColor === 'w' ? 'b' : 'w';
 
         const userCapturedTypes = playerColor === 'w' ? capState.whiteCaptured : capState.blackCaptured;
         const userCapturedColor = playerColor === 'w' ? 'b' : 'w';
@@ -1501,6 +1518,13 @@
     let inFlightAnalysis = {};
     let viewIndex = 0;
 
+    function canHumanControlTurn() {
+        if (!gameActive || pendingPromotion || viewingPastMove || game.game_over() || isThinking) {
+            return false;
+        }
+        return isTwoPlayerMode || game.turn() === playerColor;
+    }
+
     function resizeBoard() {
         const panelWidth = Math.min(390, Math.floor(window.innerWidth * 0.38));
         const availableForBoard = window.innerWidth - panelWidth - 96;
@@ -1752,15 +1776,15 @@
         const wAccNum = points.totalMoves.w > 0 ? (points.w / points.totalMoves.w) : 75;
         const bAccNum = points.totalMoves.b > 0 ? (points.b / points.totalMoves.b) : 75;
 
-        const wRating = Math.max(400, Math.min(2400, Math.round((playerColor === 'w' ? 1200 : bot.elo) + (wAccNum - 75) * 14)));
-        const bRating = Math.max(400, Math.min(2400, Math.round((playerColor === 'b' ? 1200 : bot.elo) + (bAccNum - 75) * 14)));
+        const wRating = Math.max(400, Math.min(2400, Math.round((isTwoPlayerMode || playerColor === 'w' ? 1200 : bot.elo) + (wAccNum - 75) * 14)));
+        const bRating = Math.max(400, Math.min(2400, Math.round((isTwoPlayerMode || playerColor === 'b' ? 1200 : bot.elo) + (bAccNum - 75) * 14)));
 
         const leftSide = 'w';
         const rightSide = 'b';
-        const leftName = playerColor === 'w' ? currentSettings.playerName : bot.name;
-        const leftAvatar = playerColor === 'w' ? currentSettings.playerAvatar : bot.avatar;
-        const rightName = playerColor === 'b' ? currentSettings.playerName : bot.name;
-        const rightAvatar = playerColor === 'b' ? currentSettings.playerAvatar : bot.avatar;
+        const leftName = isTwoPlayerMode ? `${currentSettings.playerName} (White)` : (playerColor === 'w' ? currentSettings.playerName : bot.name);
+        const leftAvatar = isTwoPlayerMode ? currentSettings.playerAvatar : (playerColor === 'w' ? currentSettings.playerAvatar : bot.avatar);
+        const rightName = isTwoPlayerMode ? 'Player 2 (Black)' : (playerColor === 'b' ? currentSettings.playerName : bot.name);
+        const rightAvatar = isTwoPlayerMode ? '♟️' : (playerColor === 'b' ? currentSettings.playerAvatar : bot.avatar);
 
         const rowsHtml = categories.map(cat => {
             const meta = BADGE_META[cat];
@@ -1972,7 +1996,7 @@
     function updateStatus() {
         if (!gameActive || viewingPastMove) return;
         const moveColor = game.turn() === 'w' ? 'White' : 'Black';
-        let status = isThinking ? 'AI is thinking...' : `${moveColor} to move`;
+        let status = (!isTwoPlayerMode && isThinking) ? 'AI is thinking...' : `${moveColor} to move`;
         if (game.in_check()) status += ' (Check!)';
         document.getElementById('activeStatus').innerText = status;
     }
@@ -1990,6 +2014,7 @@
 
     function openPromotionModal(fromSq, toSq) {
         pendingPromotion = { fromSq, toSq };
+        const promoColor = game.turn();
         const container = document.getElementById('promotionChoicesContainer');
         container.innerHTML = '';
 
@@ -2000,7 +2025,7 @@
 
             const img = document.createElement('img');
             img.alt = opt.label;
-            applyPieceImageWithFallback(img, playerColor + opt.code, currentSettings.pieceSet);
+            applyPieceImageWithFallback(img, promoColor + opt.code, currentSettings.pieceSet);
 
             const lbl = document.createElement('span');
             lbl.innerText = opt.label;
@@ -2040,7 +2065,9 @@
             renderBoard();
             if (!checkGameEnd()) {
                 updateStatus();
-                setTimeout(makeAIMove, 150);
+                if (!isTwoPlayerMode) {
+                    setTimeout(makeAIMove, 150);
+                }
             }
             return true;
         }
@@ -2123,7 +2150,7 @@
         const wasDragged = dragMoved;
         endDragVisuals();
 
-        if (!gameActive || pendingPromotion || viewingPastMove || game.game_over() || isThinking || game.turn() !== playerColor) {
+        if (!canHumanControlTurn()) {
             renderBoard();
             return;
         }
@@ -2216,7 +2243,9 @@
     function onSquareMouseDown(e, sq) {
         if (e.button !== 0) return;
         ensureAudioReady();
-        if (!gameActive || pendingPromotion || viewingPastMove || game.game_over() || isThinking || game.turn() !== playerColor) return;
+        if (!canHumanControlTurn()) return;
+
+        const activeSide = game.turn();
 
         if (selectedSquare && legalTargets.includes(sq)) {
             executePlayerMove(selectedSquare, sq);
@@ -2224,7 +2253,7 @@
         }
 
         const piece = game.get(sq);
-        if (piece && piece.color === playerColor) {
+        if (piece && piece.color === activeSide) {
             e.preventDefault();
             startPieceDrag(sq, piece, e.clientX, e.clientY);
         } else {
@@ -2235,7 +2264,7 @@
     }
 
     function makeAIMove(retryCount = 0) {
-        if (!gameActive || game.game_over()) return;
+        if (isTwoPlayerMode || !gameActive || game.game_over()) return;
         const currentSession = gameSessionId;
         const eloToUse = activeGameElo || document.getElementById('eloSelect').value;
         isThinking = true;
@@ -2254,7 +2283,7 @@
             return res.json();
         })
         .then(data => {
-            if (!gameActive || currentSession !== gameSessionId) return;
+            if (isTwoPlayerMode || !gameActive || currentSession !== gameSessionId) return;
             isThinking = false;
             let movedObj = null;
             const colorBefore = game.turn();
@@ -2280,7 +2309,7 @@
             }
         })
         .catch(() => {
-            if (!gameActive || currentSession !== gameSessionId) return;
+            if (isTwoPlayerMode || !gameActive || currentSession !== gameSessionId) return;
             if (retryCount < 2) {
                 document.getElementById('activeStatus').innerText = 'AI is waking up, retrying...';
                 setTimeout(() => makeAIMove(retryCount + 1), 2500);
@@ -2291,11 +2320,12 @@
         });
     }
 
-    function startGame(color) {
+    function initNewMatchState(color, twoPlayers) {
         ensureAudioReady();
         closePromotionModal();
         endDragVisuals();
         gameSessionId++;
+        isTwoPlayerMode = twoPlayers;
         playerColor = color;
         activeGameElo = document.getElementById('eloSelect').value;
         isInStepReview = false;
@@ -2323,17 +2353,26 @@
         renderBoard();
         updateStatus();
         playMoveSound(null, false, false);
+    }
 
+    function startGame(color) {
+        initNewMatchState(color, false);
         if (playerColor === 'b') {
             setTimeout(makeAIMove, 250);
         }
     }
 
+    function startTwoPlayerGame() {
+        initNewMatchState('w', true);
+    }
+
     function resignGame() {
         if (!gameActive) return;
-        const winner = playerColor === 'w' ? 'b' : 'w';
+        const resigningSide = isTwoPlayerMode ? game.turn() : playerColor;
+        const winner = resigningSide === 'w' ? 'b' : 'w';
         const winnerLabel = winner === 'w' ? 'White' : 'Black';
-        finishGame(`You resigned. ${winnerLabel} wins.`, true, false, winner);
+        const loserLabel = resigningSide === 'w' ? 'White' : 'Black';
+        finishGame(`${loserLabel} resigned. ${winnerLabel} wins.`, true, false, winner);
     }
 
     function stepHistory(delta) {
