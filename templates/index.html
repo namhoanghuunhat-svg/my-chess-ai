@@ -1556,7 +1556,7 @@
     function animatePieceMove(fromSq, toSq, pieceKey, onDone) {
         const startPos = getSquareCenter(fromSq);
         const endPos = getSquareCenter(toSq);
-        if (!startPos || !endPos || (startPos.cx === endPos.cx && startPos.cy === endPos.cy)) {
+        if (!pieceKey || !startPos || !endPos || (startPos.cx === endPos.cx && startPos.cy === endPos.cy)) {
             onDone();
             return;
         }
@@ -2127,11 +2127,20 @@
         document.getElementById('promotion-backdrop').classList.add('hidden');
     }
 
-    function commitPlayerMove(fromSq, toSq, promotionPiece = 'q', shouldSlide = true) {
+    function commitPlayerMove(fromSq, toSq, promotionPiece = null, shouldSlide = true) {
         const colorBefore = game.turn();
         const pieceBefore = game.get(fromSq);
-        const movingKey = pieceBefore ? (pieceBefore.color + (promotionPiece || pieceBefore.type)) : null;
-        const move = game.move({ from: fromSq, to: toSq, promotion: promotionPiece });
+        if (!pieceBefore) return false;
+
+        // Luôn trượt theo loại quân gốc trước khi thực hiện nước đi để tránh nhấp nháy thành Hậu
+        const slidingPieceKey = pieceBefore.color + pieceBefore.type;
+
+        const movePayload = { from: fromSq, to: toSq };
+        if (promotionPiece) {
+            movePayload.promotion = promotionPiece;
+        }
+
+        const move = game.move(movePayload);
         selectedSquare = null;
         legalTargets = [];
         if (!move) return false;
@@ -2153,8 +2162,8 @@
         };
 
         renderBoard();
-        if (shouldSlide && movingKey) {
-            animatePieceMove(move.from, move.to, movingKey, afterMoveStep);
+        if (shouldSlide) {
+            animatePieceMove(move.from, move.to, slidingPieceKey, afterMoveStep);
         } else {
             afterMoveStep();
         }
@@ -2169,7 +2178,7 @@
             openPromotionModal(fromSq, toSq);
             return true;
         }
-        return commitPlayerMove(fromSq, toSq, 'q', shouldSlide);
+        return commitPlayerMove(fromSq, toSq, null, shouldSlide);
     }
 
     function endDragVisuals() {
@@ -2384,7 +2393,7 @@
                 const to = data.move.substring(2, 4);
                 const promo = data.move.length > 4 ? data.move[4] : 'q';
                 const pieceBefore = game.get(from);
-                movingKey = pieceBefore ? (pieceBefore.color + (data.move.length > 4 ? promo : pieceBefore.type)) : null;
+                movingKey = pieceBefore ? (pieceBefore.color + pieceBefore.type) : null;
                 movedObj = game.move({ from, to, promotion: promo });
                 if (movedObj) {
                     lastMove = { from: movedObj.from, to: movedObj.to };
