@@ -19,6 +19,112 @@
             padding: 12px 18px;
             overflow: hidden;
         }
+
+        /* Lobby / Intro Screen */
+        #lobby-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            background:
+                radial-gradient(circle at 50% 25%, rgba(129, 182, 76, 0.16), transparent 55%),
+                repeating-conic-gradient(#383430 0% 25%, #2e2b28 0% 50%) 0 0 / 96px 96px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .lobby-card {
+            width: 440px;
+            max-width: 94vw;
+            background: rgba(34, 32, 29, 0.96);
+            border: 2px solid #494540;
+            border-radius: 14px;
+            padding: 32px 28px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            text-align: center;
+        }
+        .lobby-badge-emblem {
+            width: 76px;
+            height: 76px;
+            border-radius: 18px;
+            background: linear-gradient(145deg, #81b64c, #57822d);
+            border: 3px solid #a7db70;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 42px;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+            transform: rotate(-4deg);
+        }
+        .lobby-title {
+            margin: 2px 0 0;
+            font-size: 34px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            color: #ffffff;
+            text-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+        }
+        .lobby-subtitle {
+            margin: 0 0 6px;
+            font-size: 13.5px;
+            color: #bcb8b2;
+        }
+        .lobby-actions {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+        .lobby-btn-primary {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 17px;
+            font-weight: 800;
+            border-radius: 9px;
+            background: linear-gradient(180deg, #91c959, #74a840);
+            box-shadow: 0 4px 0 #4d7327;
+        }
+        .lobby-btn-primary:hover {
+            background: linear-gradient(180deg, #9fd667, #7fb548);
+        }
+        .lobby-btn-secondary {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 17px;
+            font-weight: 800;
+            border-radius: 9px;
+            background: linear-gradient(180deg, #5a7d9e, #43617d);
+            box-shadow: 0 4px 0 #2d4257;
+        }
+        .lobby-btn-secondary:hover {
+            background: linear-gradient(180deg, #678cad, #4d6e8d);
+        }
+        .lobby-ai-setup {
+            width: 100%;
+            background: #2b2926;
+            border: 1px solid #44403c;
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            text-align: left;
+        }
+        .lobby-side-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .lobby-top-corner {
+            width: 100%;
+            display: flex;
+            justify-content: flex-end;
+        }
+
         #board-stage {
             display: flex;
             align-items: center;
@@ -111,6 +217,10 @@
             color: #d4d1cc;
             margin-left: 4px;
         }
+        .board-wrapper {
+            position: relative;
+            flex-shrink: 0;
+        }
         #board {
             display: grid;
             grid-template-columns: repeat(8, 1fr);
@@ -119,7 +229,17 @@
             border-radius: 5px;
             overflow: visible;
             user-select: none;
-            flex-shrink: 0;
+            width: 100%;
+            height: 100%;
+        }
+        #annotation-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+            overflow: visible;
         }
         .square {
             display: flex;
@@ -127,6 +247,15 @@
             align-items: center;
             cursor: pointer;
             position: relative;
+        }
+        .square.right-marked::before {
+            content: "";
+            position: absolute;
+            inset: 2px;
+            border-radius: 4px;
+            background-color: var(--mark-color, rgba(235, 97, 80, 0.52));
+            pointer-events: none;
+            z-index: 5;
         }
         .coord-rank {
             position: absolute;
@@ -166,6 +295,8 @@
             height: 86%;
             object-fit: contain;
             pointer-events: none;
+            position: relative;
+            z-index: 8;
         }
         .piece.dragging-origin { opacity: 0.3; }
         .piece.slide-hidden { opacity: 0; }
@@ -273,13 +404,17 @@
             line-height: 1;
         }
         .icon-btn:hover { background: #4e4a46; }
+        .icon-btn.active-tool {
+            background: #81b64c;
+            color: #ffffff;
+        }
         .active-moves-panel {
             background-color: #211f1d;
             border: 1px solid #383532;
             border-radius: 8px;
             padding: 10px;
-            min-height: 220px;
-            max-height: 360px;
+            min-height: 210px;
+            max-height: 340px;
             overflow-y: auto;
             font-size: 13.5px;
         }
@@ -480,22 +615,26 @@
             border: none;
             border-radius: 6px;
             color: white;
-            transition: background 0.2s;
+            transition: background 0.2s, opacity 0.2s;
+        }
+        button:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
         }
         button { cursor: pointer; background-color: #81b64c; }
-        button:hover { background-color: #95cc5e; }
+        button:hover:not(:disabled) { background-color: #95cc5e; }
         button.two-player-btn { background-color: #4f6d8a; }
-        button.two-player-btn:hover { background-color: #6082a3; }
-        button.start-review { background-color: #81b64c; font-size: 15.5px; padding: 12px; }
-        button.start-review:hover { background-color: #94cb5e; }
+        button.two-player-btn:hover:not(:disabled) { background-color: #6082a3; }
+        button.start-review { background-color: #81b64c; font-size: 15px; padding: 12px; }
+        button.start-review:hover:not(:disabled) { background-color: #94cb5e; }
         button.new-game-btn { background-color: #3a3734; }
-        button.new-game-btn:hover { background-color: #4d4945; }
+        button.new-game-btn:hover:not(:disabled) { background-color: #4d4945; }
         button.return-live { background-color: #d9822b; }
-        button.return-live:hover { background-color: #eb943c; }
+        button.return-live:hover:not(:disabled) { background-color: #eb943c; }
         button.resign { background-color: #b33430; }
-        button.resign:hover { background-color: #cc3d39; }
+        button.resign:hover:not(:disabled) { background-color: #cc3d39; }
         button.secondary { background-color: #454341; }
-        button.secondary:hover { background-color: #575452; }
+        button.secondary:hover:not(:disabled) { background-color: #575452; }
         select, input[type="text"] {
             background-color: #302e2b;
             border: 1px solid #484542;
@@ -504,6 +643,11 @@
         select:disabled { opacity: 0.55; cursor: not-allowed; }
         .nav-row { display: flex; gap: 8px; }
         .nav-row button { flex: 1; padding: 9px 6px; font-size: 13px; }
+        .post-actions-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
         .side-choice-box {
             background-color: #302e2b;
             border: 1px solid #4b4845;
@@ -521,6 +665,7 @@
         }
         .hidden { display: none !important; }
 
+        /* Promotion Modal */
         #promotion-backdrop {
             position: fixed;
             inset: 0;
@@ -762,6 +907,42 @@
 </head>
 <body>
 
+<!-- Lobby / Intro Screen -->
+<div id="lobby-screen">
+    <div class="lobby-card">
+        <div class="lobby-top-corner">
+            <button class="icon-btn" title="Settings" onclick="openSettings()">⚙</button>
+        </div>
+        <div class="lobby-badge-emblem">♟</div>
+        <h1 class="lobby-title">MY CHESS AI</h1>
+        <p class="lobby-subtitle">Stockfish Engine • Game Review • Arrow Notes</p>
+
+        <div class="lobby-actions" id="lobbyMainButtons">
+            <button class="lobby-btn-primary" onclick="toggleLobbyAiSetup()">▶ Play with AI</button>
+            <button class="lobby-btn-secondary" onclick="startFromLobbyTwoPlayers()">2 Players</button>
+        </div>
+
+        <div class="lobby-ai-setup hidden" id="lobbyAiSetupBox">
+            <label style="font-size:13px;color:#c7c4bf;font-weight:700;">AI Rating (Elo):</label>
+            <select id="lobbyEloSelect" onchange="syncEloFromLobby()">
+                <option value="400">400 Elo — Novice Bot</option>
+                <option value="600">600 Elo — Beginner Bot</option>
+                <option value="800">800 Elo — Casual Bot</option>
+                <option value="1000">1000 Elo — Pebble Bot</option>
+                <option value="1200" selected>1200 Elo — Club Cadet</option>
+                <option value="1400">1400 Elo — Rookster</option>
+                <option value="1600">1600 Elo — Tactician</option>
+                <option value="1800">1800 Elo — Master Candidate</option>
+                <option value="2000">2000 Elo — Grandmaster AI</option>
+            </select>
+            <div class="lobby-side-row">
+                <button onclick="startFromLobbyAi('w')">White</button>
+                <button class="secondary" onclick="startFromLobbyAi('b')">Black</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <img id="drag-ghost" alt="dragging piece">
 <div id="slide-layer"></div>
 
@@ -776,7 +957,10 @@
             <div class="captured-zone" id="topCaptured"></div>
         </div>
 
-        <div id="board"></div>
+        <div class="board-wrapper" id="boardWrapper" oncontextmenu="return false;">
+            <div id="board"></div>
+            <svg id="annotation-svg" viewBox="0 0 800 800"></svg>
+        </div>
 
         <div class="player-bar" id="bottomPlayerBar">
             <div class="player-identity">
@@ -792,28 +976,12 @@
     <div class="panel-top-bar">
         <h2 id="panelTitle">Chess AI Engine</h2>
         <div class="mini-icon-actions">
+            <button id="btnArrowTool" class="icon-btn" title="Arrow Notes (Right-click board or toggle)" onclick="toggleArrowToolMode()">↗</button>
+            <button class="icon-btn" title="Clear Arrows" onclick="clearAnnotations()">✕↗</button>
+            <button class="icon-btn" title="Flip Board" onclick="flipBoardOrientation()">⇅</button>
             <button class="icon-btn" title="Settings" onclick="openSettings()">⚙</button>
             <button class="icon-btn" title="Fullscreen" onclick="toggleFullscreen()">⛶</button>
         </div>
-    </div>
-
-    <div id="preGameSection" style="display: flex; flex-direction: column; gap: 10px;">
-        <div class="status-box" id="status">Choose a side to start</div>
-        <label style="font-size:13.5px;color:#c7c4bf;font-weight:700;">AI Rating (Elo):</label>
-        <select id="eloSelect" onchange="onEloChange()">
-            <option value="400">400 Elo — Novice Bot</option>
-            <option value="600">600 Elo — Beginner Bot</option>
-            <option value="800">800 Elo — Casual Bot</option>
-            <option value="1000">1000 Elo — Pebble Bot</option>
-            <option value="1200" selected>1200 Elo — Club Cadet</option>
-            <option value="1400">1400 Elo — Rookster</option>
-            <option value="1600">1600 Elo — Tactician</option>
-            <option value="1800">1800 Elo — Master Candidate</option>
-            <option value="2000">2000 Elo — Grandmaster AI</option>
-        </select>
-        <button id="btnWhite" onclick="startGame('w')">Play (White)</button>
-        <button id="btnBlack" onclick="startGame('b')">Play (Black)</button>
-        <button id="btnTwoPlayers" class="two-player-btn" onclick="startTwoPlayerGame()">2 Players (1 Device)</button>
     </div>
 
     <div id="activeSection" class="hidden" style="display: flex; flex-direction: column; gap: 9px; flex: 1;">
@@ -831,26 +999,11 @@
 
     <div id="postGameSummarySection" class="hidden" style="display: flex; flex-direction: column; gap: 9px;">
         <div class="review-card" id="gameReviewCard"></div>
-        <button class="new-game-btn" onclick="toggleNewGameSidePrompt()">New Game</button>
-        <div id="newGameSidePrompt" class="side-choice-box hidden">
-            <div class="side-choice-title">Select side for New Game:</div>
-            <label style="font-size:12.5px;color:#c7c4bf;">AI Rating (Elo):</label>
-            <select id="postEloSelect" onchange="syncEloFromPostSelect()">
-                <option value="400">400 Elo — Novice Bot</option>
-                <option value="600">600 Elo — Beginner Bot</option>
-                <option value="800">800 Elo — Casual Bot</option>
-                <option value="1000">1000 Elo — Pebble Bot</option>
-                <option value="1200">1200 Elo — Club Cadet</option>
-                <option value="1400">1400 Elo — Rookster</option>
-                <option value="1600">1600 Elo — Tactician</option>
-                <option value="1800">1800 Elo — Master Candidate</option>
-                <option value="2000">2000 Elo — Grandmaster AI</option>
-            </select>
-            <button onclick="startGame('w')">Play (White)</button>
-            <button onclick="startGame('b')">Play (Black)</button>
-            <button class="two-player-btn" onclick="startTwoPlayerGame()">2 Players (1 Device)</button>
+        <div class="post-actions-row">
+            <button class="new-game-btn" onclick="playAgainSameMode()">Play Again</button>
+            <button class="secondary" onclick="returnToLobby()">Lobby</button>
         </div>
-        <button class="start-review" onclick="enterStepReview()">Start Review</button>
+        <button id="btnStartReview" class="start-review" onclick="startFullAiReviewAndEnter()">Review Game</button>
     </div>
 
     <div id="stepReviewSection" class="hidden" style="display: flex; flex-direction: column; gap: 9px;">
@@ -866,7 +1019,10 @@
         <div class="moves-box" id="reviewMovesBox">
             <div class="moves-grid" id="reviewMovesList"></div>
         </div>
-        <button class="new-game-btn" onclick="backToSummaryCard()">Back to Game Review</button>
+        <div class="post-actions-row">
+            <button class="new-game-btn" onclick="backToSummaryCard()">Summary</button>
+            <button class="secondary" onclick="returnToLobby()">Lobby</button>
+        </div>
     </div>
 </div>
 
@@ -984,6 +1140,13 @@
         { code: 'n', label: 'Knight' }
     ];
 
+    const ARROW_PALETTE = {
+        orange: { stroke: 'rgba(230, 145, 38, 0.88)',  sqFill: 'rgba(230, 145, 38, 0.48)' },
+        green:  { stroke: 'rgba(129, 182, 76, 0.88)',  sqFill: 'rgba(129, 182, 76, 0.48)' },
+        red:    { stroke: 'rgba(220, 72, 62, 0.88)',   sqFill: 'rgba(220, 72, 62, 0.48)' },
+        blue:   { stroke: 'rgba(66, 145, 224, 0.88)',  sqFill: 'rgba(66, 145, 224, 0.48)' }
+    };
+
     function getFallbackPieceUrl(pieceKey) {
         const colorChar = pieceKey[0];
         const typeChar = pieceKey[1].toUpperCase();
@@ -1034,9 +1197,67 @@
     let draftSettings = { ...currentSettings };
     let activeGameElo = null;
     let isTwoPlayerMode = false;
+    let boardOrientation = 'w';
+    let isReviewingAllMoves = false;
+
+    /* Arrow & Right-click Square Notes State */
+    let arrowsList = [];
+    let markedSquaresMap = {};
+    let isDrawingArrow = false;
+    let arrowStartSq = null;
+    let arrowHoverSq = null;
+    let arrowToolToggleMode = false;
+
+    function getSelectedEloValue() {
+        return document.getElementById('lobbyEloSelect').value || '1200';
+    }
+
+    function syncEloFromLobby() {
+        const val = document.getElementById('lobbyEloSelect').value;
+        activeGameElo = val;
+        updatePlayerBars();
+    }
+
+    function toggleLobbyAiSetup() {
+        document.getElementById('lobbyAiSetupBox').classList.toggle('hidden');
+    }
+
+    function returnToLobby() {
+        gameActive = false;
+        isInStepReview = false;
+        isReviewingAllMoves = false;
+        viewingPastMove = false;
+        isThinking = false;
+        isAnimating = false;
+        closePromotionModal();
+        endDragVisuals();
+        clearAnnotations();
+        document.getElementById('lobbyAiSetupBox').classList.add('hidden');
+        document.getElementById('lobby-screen').classList.remove('hidden');
+        refreshControlVisibility();
+    }
+
+    function startFromLobbyAi(side) {
+        document.getElementById('lobbyEloSelect').value = document.getElementById('lobbyEloSelect').value || '1200';
+        document.getElementById('lobby-screen').classList.add('hidden');
+        startGame(side);
+    }
+
+    function startFromLobbyTwoPlayers() {
+        document.getElementById('lobby-screen').classList.add('hidden');
+        startTwoPlayerGame();
+    }
+
+    function playAgainSameMode() {
+        if (isTwoPlayerMode) {
+            startTwoPlayerGame();
+        } else {
+            startGame(playerColor);
+        }
+    }
 
     function getActiveBotProfile() {
-        const val = (gameActive && activeGameElo) ? activeGameElo : document.getElementById('eloSelect').value;
+        const val = (gameActive && activeGameElo) ? activeGameElo : getSelectedEloValue();
         return BOT_PROFILES[val] || BOT_PROFILES['1200'];
     }
 
@@ -1192,20 +1413,6 @@
         }
     }
 
-    function onEloChange() {
-        if (gameActive) {
-            document.getElementById('eloSelect').value = activeGameElo;
-            return;
-        }
-        updatePlayerBars();
-    }
-
-    function syncEloFromPostSelect() {
-        const val = document.getElementById('postEloSelect').value;
-        document.getElementById('eloSelect').value = val;
-        updatePlayerBars();
-    }
-
     function computeCapturedState(upToSnapIdx) {
         const whiteCapturedByBlack = [];
         const blackCapturedByWhite = [];
@@ -1246,39 +1453,165 @@
         return `<div class="captured-icons">${imgsHtml}</div>${advHtml}`;
     }
 
+    function setTopPlayerSlot(avatar, name, capturedTypes, capturedColor, adv) {
+        document.getElementById('topAvatar').innerText = avatar;
+        document.getElementById('topName').innerText = name;
+        document.getElementById('topCaptured').innerHTML = renderCapturedHtml(capturedTypes, capturedColor, adv);
+    }
+
+    function setBottomPlayerSlot(avatar, name, capturedTypes, capturedColor, adv) {
+        document.getElementById('bottomAvatar').innerText = avatar;
+        document.getElementById('bottomName').innerText = name;
+        document.getElementById('bottomCaptured').innerHTML = renderCapturedHtml(capturedTypes, capturedColor, adv);
+    }
+
     function updatePlayerBars(activeSnapIdx = null) {
         const idxToUse = activeSnapIdx !== null ? activeSnapIdx : (viewingPastMove ? viewIndex : snapshots.length - 1);
         const capState = computeCapturedState(idxToUse);
 
-        if (isTwoPlayerMode) {
-            document.getElementById('topAvatar').innerText = '♟️';
-            document.getElementById('topName').innerText = 'Player 2 (Black)';
-            document.getElementById('topCaptured').innerHTML = renderCapturedHtml(capState.blackCaptured, 'w', capState.blackAdvantage);
+        const whiteInfo = isTwoPlayerMode
+            ? { avatar: currentSettings.playerAvatar, name: `${currentSettings.playerName} (White)`, cap: capState.whiteCaptured, col: 'b', adv: capState.whiteAdvantage }
+            : (playerColor === 'w'
+                ? { avatar: currentSettings.playerAvatar, name: currentSettings.playerName, cap: capState.whiteCaptured, col: 'b', adv: capState.whiteAdvantage }
+                : { avatar: getActiveBotProfile().avatar, name: `${getActiveBotProfile().name} (${getActiveBotProfile().eloLabel})`, cap: capState.whiteCaptured, col: 'b', adv: capState.whiteAdvantage });
 
-            document.getElementById('bottomAvatar').innerText = currentSettings.playerAvatar;
-            document.getElementById('bottomName').innerText = `${currentSettings.playerName} (White)`;
-            document.getElementById('bottomCaptured').innerHTML = renderCapturedHtml(capState.whiteCaptured, 'b', capState.whiteAdvantage);
-            return;
+        const blackInfo = isTwoPlayerMode
+            ? { avatar: '♟️', name: 'Player 2 (Black)', cap: capState.blackCaptured, col: 'w', adv: capState.blackAdvantage }
+            : (playerColor === 'b'
+                ? { avatar: currentSettings.playerAvatar, name: currentSettings.playerName, cap: capState.blackCaptured, col: 'w', adv: capState.blackAdvantage }
+                : { avatar: getActiveBotProfile().avatar, name: `${getActiveBotProfile().name} (${getActiveBotProfile().eloLabel})`, cap: capState.blackCaptured, col: 'w', adv: capState.blackAdvantage });
+
+        if (boardOrientation === 'w') {
+            setTopPlayerSlot(blackInfo.avatar, blackInfo.name, blackInfo.cap, blackInfo.col, blackInfo.adv);
+            setBottomPlayerSlot(whiteInfo.avatar, whiteInfo.name, whiteInfo.cap, whiteInfo.col, whiteInfo.adv);
+        } else {
+            setTopPlayerSlot(whiteInfo.avatar, whiteInfo.name, whiteInfo.cap, whiteInfo.col, whiteInfo.adv);
+            setBottomPlayerSlot(blackInfo.avatar, blackInfo.name, blackInfo.cap, blackInfo.col, blackInfo.adv);
+        }
+    }
+
+    function flipBoardOrientation() {
+        boardOrientation = (boardOrientation === 'w') ? 'b' : 'w';
+        updatePlayerBars();
+        renderBoard(viewingPastMove || !gameActive ? (snapshots[viewIndex]?.fen || null) : null, null, !gameActive && viewIndex === snapshots.length - 1);
+    }
+
+    /* Arrow & Square Annotation Helpers */
+    function resolvePaletteKey(e) {
+        if (e.shiftKey) return 'green';
+        if (e.altKey) return 'blue';
+        if (e.ctrlKey || e.metaKey) return 'red';
+        return 'orange';
+    }
+
+    function toggleArrowToolMode() {
+        arrowToolToggleMode = !arrowToolToggleMode;
+        document.getElementById('btnArrowTool').classList.toggle('active-tool', arrowToolToggleMode);
+    }
+
+    function clearAnnotations() {
+        arrowsList = [];
+        markedSquaresMap = {};
+        renderAnnotations();
+        renderBoard(viewingPastMove || !gameActive ? (snapshots[viewIndex]?.fen || null) : null, null, !gameActive && viewIndex === snapshots.length - 1);
+    }
+
+    function getSquareSvgCenter(sq) {
+        const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+        const ranks = boardOrientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+        const orderedFiles = boardOrientation === 'w' ? files : [...files].reverse();
+        const fileChar = sq[0];
+        const rankNum = parseInt(sq[1], 10);
+        const col = orderedFiles.indexOf(fileChar);
+        const row = ranks.indexOf(rankNum);
+        if (col < 0 || row < 0) return null;
+        return {
+            x: (col + 0.5) * 100,
+            y: (row + 0.5) * 100
+        };
+    }
+
+    function renderAnnotations() {
+        const svg = document.getElementById('annotation-svg');
+        if (!svg) return;
+        svg.innerHTML = '';
+
+        const allArrows = [...arrowsList];
+        if (isDrawingArrow && arrowStartSq && arrowHoverSq && arrowStartSq !== arrowHoverSq) {
+            allArrows.push({
+                from: arrowStartSq,
+                to: arrowHoverSq,
+                colorKey: window._draftArrowColor || 'orange',
+                preview: true
+            });
         }
 
-        const bot = getActiveBotProfile();
-        const botColor = playerColor === 'w' ? 'b' : 'w';
+        allArrows.forEach(arr => {
+            const p1 = getSquareSvgCenter(arr.from);
+            const p2 = getSquareSvgCenter(arr.to);
+            if (!p1 || !p2) return;
 
-        const userCapturedTypes = playerColor === 'w' ? capState.whiteCaptured : capState.blackCaptured;
-        const userCapturedColor = playerColor === 'w' ? 'b' : 'w';
-        const userAdv = playerColor === 'w' ? capState.whiteAdvantage : capState.blackAdvantage;
+            const palette = ARROW_PALETTE[arr.colorKey] || ARROW_PALETTE.orange;
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy);
+            if (len < 12) return;
 
-        const botCapturedTypes = botColor === 'w' ? capState.whiteCaptured : capState.blackCaptured;
-        const botCapturedColor = botColor === 'w' ? 'b' : 'w';
-        const botAdv = botColor === 'w' ? capState.whiteAdvantage : capState.blackAdvantage;
+            const ux = dx / len;
+            const uy = dy / len;
+            const nx = -uy;
+            const ny = ux;
 
-        document.getElementById('topAvatar').innerText = bot.avatar;
-        document.getElementById('topName').innerText = `${bot.name} (${bot.eloLabel})`;
-        document.getElementById('topCaptured').innerHTML = renderCapturedHtml(botCapturedTypes, botCapturedColor, botAdv);
+            const startOffset = 22;
+            const headLen = 34;
+            const headHalfWidth = 22;
+            const shaftHalfWidth = 9.5;
 
-        document.getElementById('bottomAvatar').innerText = currentSettings.playerAvatar;
-        document.getElementById('bottomName').innerText = currentSettings.playerName;
-        document.getElementById('bottomCaptured').innerHTML = renderCapturedHtml(userCapturedTypes, userCapturedColor, userAdv);
+            const sx = p1.x + ux * startOffset;
+            const sy = p1.y + uy * startOffset;
+            const tipX = p2.x - ux * 6;
+            const tipY = p2.y - uy * 6;
+            const baseX = tipX - ux * headLen;
+            const baseY = tipY - uy * headLen;
+
+            const polyPoints = [
+                `${(sx + nx * shaftHalfWidth).toFixed(1)},${(sy + ny * shaftHalfWidth).toFixed(1)}`,
+                `${(baseX + nx * shaftHalfWidth).toFixed(1)},${(baseY + ny * shaftHalfWidth).toFixed(1)}`,
+                `${(baseX + nx * headHalfWidth).toFixed(1)},${(baseY + ny * headHalfWidth).toFixed(1)}`,
+                `${tipX.toFixed(1)},${tipY.toFixed(1)}`,
+                `${(baseX - nx * headHalfWidth).toFixed(1)},${(baseY - ny * headHalfWidth).toFixed(1)}`,
+                `${(baseX - nx * shaftHalfWidth).toFixed(1)},${(baseY - ny * shaftHalfWidth).toFixed(1)}`,
+                `${(sx - nx * shaftHalfWidth).toFixed(1)},${(sy - ny * shaftHalfWidth).toFixed(1)}`
+            ].join(' ');
+
+            const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            poly.setAttribute('points', polyPoints);
+            poly.setAttribute('fill', palette.stroke);
+            if (arr.preview) {
+                poly.setAttribute('opacity', '0.78');
+            }
+            svg.appendChild(poly);
+        });
+    }
+
+    function commitRightClickAnnotation(fromSq, toSq, colorKey) {
+        if (!fromSq || !toSq) return;
+        if (fromSq === toSq) {
+            if (markedSquaresMap[fromSq]) {
+                delete markedSquaresMap[fromSq];
+            } else {
+                markedSquaresMap[fromSq] = colorKey;
+            }
+        } else {
+            const existingIdx = arrowsList.findIndex(a => a.from === fromSq && a.to === toSq);
+            if (existingIdx >= 0) {
+                arrowsList.splice(existingIdx, 1);
+            } else {
+                arrowsList.push({ from: fromSq, to: toSq, colorKey });
+            }
+        }
+        renderAnnotations();
+        renderBoard(viewingPastMove || !gameActive ? (snapshots[viewIndex]?.fen || null) : null, null, !gameActive && viewIndex === snapshots.length - 1);
     }
 
     const BADGE_META = {
@@ -1605,9 +1938,9 @@
         const availableForBoard = window.innerWidth - panelWidth - 96;
         const size = Math.floor(Math.max(340, Math.min(window.innerHeight * 0.85, availableForBoard)));
 
-        const boardEl = document.getElementById('board');
-        boardEl.style.width = size + 'px';
-        boardEl.style.height = size + 'px';
+        const wrapper = document.getElementById('boardWrapper');
+        wrapper.style.width = size + 'px';
+        wrapper.style.height = size + 'px';
         document.getElementById('board-column').style.width = size + 'px';
         document.getElementById('eval-bar').style.height = size + 'px';
 
@@ -1615,6 +1948,7 @@
         const pieceSize = Math.floor((size / 8) * 0.88);
         ghost.style.width = pieceSize + 'px';
         ghost.style.height = pieceSize + 'px';
+        renderAnnotations();
     }
 
     function updateEvalDisplay(score) {
@@ -1628,10 +1962,8 @@
         const hasStartedOnce = snapshots.length > 0;
         const isPostGame = !gameActive && hasStartedOnce;
 
-        document.getElementById('eloSelect').disabled = gameActive;
         document.getElementById('panelTitle').innerText = isPostGame ? 'Game Review' : 'Chess AI Engine';
 
-        document.getElementById('preGameSection').classList.toggle('hidden', gameActive || hasStartedOnce);
         document.getElementById('activeSection').classList.toggle('hidden', !gameActive);
         document.getElementById('postGameSummarySection').classList.toggle('hidden', !isPostGame || isInStepReview);
         document.getElementById('stepReviewSection').classList.toggle('hidden', !isPostGame || !isInStepReview);
@@ -1686,7 +2018,7 @@
     function onHistoryTokenClick(idx) {
         if (gameActive) {
             viewMoveDuringGame(idx);
-        } else {
+        } else if (!isReviewingAllMoves) {
             if (!isInStepReview) {
                 isInStepReview = true;
                 refreshControlVisibility();
@@ -1804,20 +2136,40 @@
         });
     }
 
-    async function analyzeAllMovesForSummary() {
-        for (let i = 1; i < snapshots.length; i++) {
+    async function analyzeAllMovesSequentially(onProgress) {
+        const totalMoves = Math.max(0, snapshots.length - 1);
+        for (let i = 1; i <= totalMoves; i++) {
             if (!analysisCache[i]) {
                 await analyzeSnapshot(i);
             }
+            if (typeof onProgress === 'function') {
+                onProgress(i, totalMoves);
+            }
         }
-        if (!gameActive && !isInStepReview) {
-            buildGameReviewCard();
-        }
+    }
+
+    async function startFullAiReviewAndEnter() {
+        if (gameActive || snapshots.length <= 1 || isReviewingAllMoves) return;
+        isReviewingAllMoves = true;
+        const btn = document.getElementById('btnStartReview');
+        const totalMoves = snapshots.length - 1;
+        btn.disabled = true;
+        btn.innerText = `Analyzing moves (0/${totalMoves})...`;
+
+        await analyzeAllMovesSequentially((doneCount, totalCount) => {
+            btn.innerText = `Analyzing moves (${doneCount}/${totalCount})...`;
+        });
+
+        isReviewingAllMoves = false;
+        btn.disabled = false;
+        btn.innerText = 'Review Game';
+        buildGameReviewCard();
+        enterStepReview();
     }
 
     function buildGameReviewCard() {
         const card = document.getElementById('gameReviewCard');
-        const bot = BOT_PROFILES[document.getElementById('eloSelect').value] || BOT_PROFILES['1200'];
+        const bot = BOT_PROFILES[getSelectedEloValue()] || BOT_PROFILES['1200'];
 
         const categories = ['book', 'best', 'good', 'decent', 'inaccuracy', 'mistake', 'blunder'];
         const counts = {
@@ -1875,7 +2227,7 @@
         }).join('');
 
         const subNote = (totalMoves > 0 && analyzedCount < totalMoves)
-            ? `Analyzing moves (${analyzedCount}/${totalMoves})...`
+            ? `Ready for AI review (${totalMoves} moves)`
             : `${gameResultText}`;
 
         card.innerHTML = `
@@ -1930,12 +2282,6 @@
                 </div>
             </div>
         `;
-    }
-
-    function toggleNewGameSidePrompt() {
-        const sel = document.getElementById('postEloSelect');
-        sel.value = document.getElementById('eloSelect').value;
-        document.getElementById('newGameSidePrompt').classList.toggle('hidden');
     }
 
     function enterStepReview() {
@@ -2029,6 +2375,7 @@
         endDragVisuals();
         gameActive = false;
         isInStepReview = false;
+        isReviewingAllMoves = false;
         activeGameElo = null;
         viewingPastMove = false;
         gameEndedNaturally = naturalEnd;
@@ -2040,7 +2387,10 @@
         selectedSquare = null;
         legalTargets = [];
 
-        document.getElementById('newGameSidePrompt').classList.add('hidden');
+        const reviewBtn = document.getElementById('btnStartReview');
+        reviewBtn.disabled = false;
+        reviewBtn.innerText = 'Review Game';
+
         if (playEndSound) {
             playMoveSound(null, false, true);
         }
@@ -2050,10 +2400,6 @@
         syncMovesLists(-1);
         buildGameReviewCard();
         renderBoard(snapshots[snapshots.length - 1].fen, null, true);
-
-        if (snapshots.length > 1) {
-            analyzeAllMovesForSummary();
-        }
     }
 
     function checkGameEnd() {
@@ -2132,9 +2478,7 @@
         const pieceBefore = game.get(fromSq);
         if (!pieceBefore) return false;
 
-        // Luôn trượt theo loại quân gốc trước khi thực hiện nước đi để tránh nhấp nháy thành Hậu
         const slidingPieceKey = pieceBefore.color + pieceBefore.type;
-
         const movePayload = { from: fromSq, to: toSq };
         if (promotionPiece) {
             movePayload.promotion = promotionPiece;
@@ -2144,6 +2488,10 @@
         selectedSquare = null;
         legalTargets = [];
         if (!move) return false;
+
+        arrowsList = [];
+        markedSquaresMap = {};
+        renderAnnotations();
 
         lastMove = { from: move.from, to: move.to };
         recordMoveSnapshot(move, colorBefore, 0);
@@ -2201,8 +2549,8 @@
         if (col < 0 || col > 7 || row < 0 || row > 7) return null;
 
         const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-        const ranks = playerColor === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-        const orderedFiles = playerColor === 'w' ? files : [...files].reverse();
+        const ranks = boardOrientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+        const orderedFiles = boardOrientation === 'w' ? files : [...files].reverse();
         return orderedFiles[col] + ranks[row];
     }
 
@@ -2226,6 +2574,12 @@
     }
 
     window.addEventListener('mousemove', (e) => {
+        if (isDrawingArrow) {
+            arrowHoverSq = getSquareFromClientCoords(e.clientX, e.clientY);
+            renderAnnotations();
+            return;
+        }
+
         if (!isDragging) return;
         dragMoved = true;
         const ghost = document.getElementById('drag-ghost');
@@ -2240,6 +2594,18 @@
     });
 
     window.addEventListener('mouseup', (e) => {
+        if (isDrawingArrow && (e.button === 2 || arrowToolToggleMode)) {
+            const endSq = getSquareFromClientCoords(e.clientX, e.clientY) || arrowStartSq;
+            const startSq = arrowStartSq;
+            const colKey = window._draftArrowColor || 'orange';
+            isDrawingArrow = false;
+            arrowStartSq = null;
+            arrowHoverSq = null;
+            window._draftArrowColor = null;
+            commitRightClickAnnotation(startSq, endSq, colKey);
+            return;
+        }
+
         if (!isDragging) return;
         const fromSq = dragFromSquare;
         const dropSq = getSquareFromClientCoords(e.clientX, e.clientY);
@@ -2268,8 +2634,8 @@
         const boardEl = document.getElementById('board');
         boardEl.innerHTML = '';
         const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-        const ranks = playerColor === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-        const orderedFiles = playerColor === 'w' ? files : [...files].reverse();
+        const ranks = boardOrientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+        const orderedFiles = boardOrientation === 'w' ? files : [...files].reverse();
         const canInteract = gameActive && !pendingPromotion && !viewingPastMove && !isAnimating;
 
         for (let r = 0; r < 8; r++) {
@@ -2283,6 +2649,11 @@
                 if (canInteract && sq === selectedSquare) cell.classList.add('selected');
                 if (currentSettings.highlightLastMove && lastMove && (sq === lastMove.from || sq === lastMove.to)) {
                     cell.classList.add('last-move');
+                }
+                if (markedSquaresMap[sq]) {
+                    const pal = ARROW_PALETTE[markedSquaresMap[sq]] || ARROW_PALETTE.orange;
+                    cell.style.setProperty('--mark-color', pal.sqFill);
+                    cell.classList.add('right-marked');
                 }
                 if (canInteract && legalTargets.includes(sq)) cell.classList.add('legal-dot');
                 if (isDragging && sq === hoverSquare && legalTargets.includes(sq)) cell.classList.add('drag-over');
@@ -2338,9 +2709,21 @@
                 boardEl.appendChild(cell);
             }
         }
+        renderAnnotations();
     }
 
     function onSquareMouseDown(e, sq) {
+        if (e.button === 2 || (e.button === 0 && arrowToolToggleMode)) {
+            e.preventDefault();
+            ensureAudioReady();
+            isDrawingArrow = true;
+            arrowStartSq = sq;
+            arrowHoverSq = sq;
+            window._draftArrowColor = resolvePaletteKey(e);
+            renderAnnotations();
+            return;
+        }
+
         if (e.button !== 0) return;
         ensureAudioReady();
         if (!canHumanControlTurn()) return;
@@ -2366,7 +2749,7 @@
     function makeAIMove(retryCount = 0) {
         if (isTwoPlayerMode || !gameActive || game.game_over()) return;
         const currentSession = gameSessionId;
-        const eloToUse = activeGameElo || document.getElementById('eloSelect').value;
+        const eloToUse = activeGameElo || getSelectedEloValue();
         isThinking = true;
         updateStatus();
 
@@ -2439,12 +2822,15 @@
         ensureAudioReady();
         closePromotionModal();
         endDragVisuals();
+        clearAnnotations();
         document.getElementById('slide-layer').innerHTML = '';
         gameSessionId++;
         isTwoPlayerMode = twoPlayers;
         playerColor = color;
-        activeGameElo = document.getElementById('eloSelect').value;
+        boardOrientation = twoPlayers ? 'w' : color;
+        activeGameElo = getSelectedEloValue();
         isInStepReview = false;
+        isReviewingAllMoves = false;
         gameEndedNaturally = false;
         winnerColor = null;
         gameResultText = '';
@@ -2463,7 +2849,6 @@
         inFlightAnalysis = {};
         viewIndex = 0;
 
-        document.getElementById('newGameSidePrompt').classList.add('hidden');
         refreshControlVisibility();
         resizeBoard();
         updatePlayerBars(0);
