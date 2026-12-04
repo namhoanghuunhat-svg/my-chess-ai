@@ -26,8 +26,8 @@
             inset: 0;
             z-index: 9000;
             background:
-                radial-gradient(circle at 50% 25%, rgba(129, 182, 76, 0.16), transparent 55%),
-                repeating-conic-gradient(#383430 0% 25%, #2e2b28 0% 50%) 0 0 / 96px 96px;
+                linear-gradient(rgba(18, 16, 14, 0.56), rgba(18, 16, 14, 0.72)),
+                url("{{ url_for('static', filename='lobby-chess.jpg') }}") center / cover no-repeat;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -36,7 +36,7 @@
         .lobby-card {
             width: 440px;
             max-width: 94vw;
-            background: rgba(34, 32, 29, 0.96);
+            background: rgba(34, 32, 29, 0.94);
             border: 2px solid #494540;
             border-radius: 14px;
             padding: 32px 28px;
@@ -46,6 +46,7 @@
             align-items: center;
             gap: 14px;
             text-align: center;
+            backdrop-filter: blur(4px);
         }
         .lobby-badge-emblem {
             width: 76px;
@@ -88,7 +89,7 @@
             background: linear-gradient(180deg, #91c959, #74a840);
             box-shadow: 0 4px 0 #4d7327;
         }
-        .lobby-btn-primary:hover {
+        .lobby-btn-primary:hover:not(:disabled) {
             background: linear-gradient(180deg, #9fd667, #7fb548);
         }
         .lobby-btn-secondary {
@@ -100,7 +101,7 @@
             background: linear-gradient(180deg, #5a7d9e, #43617d);
             box-shadow: 0 4px 0 #2d4257;
         }
-        .lobby-btn-secondary:hover {
+        .lobby-btn-secondary:hover:not(:disabled) {
             background: linear-gradient(180deg, #678cad, #4d6e8d);
         }
         .lobby-ai-setup {
@@ -403,7 +404,7 @@
             border-radius: 6px;
             line-height: 1;
         }
-        .icon-btn:hover { background: #4e4a46; }
+        .icon-btn:hover:not(:disabled) { background: #4e4a46; }
         .icon-btn.active-tool {
             background: #81b64c;
             color: #ffffff;
@@ -623,8 +624,6 @@
         }
         button { cursor: pointer; background-color: #81b64c; }
         button:hover:not(:disabled) { background-color: #95cc5e; }
-        button.two-player-btn { background-color: #4f6d8a; }
-        button.two-player-btn:hover:not(:disabled) { background-color: #6082a3; }
         button.start-review { background-color: #81b64c; font-size: 15px; padding: 12px; }
         button.start-review:hover:not(:disabled) { background-color: #94cb5e; }
         button.new-game-btn { background-color: #3a3734; }
@@ -640,28 +639,12 @@
             border: 1px solid #484542;
             font-weight: 600;
         }
-        select:disabled { opacity: 0.55; cursor: not-allowed; }
         .nav-row { display: flex; gap: 8px; }
         .nav-row button { flex: 1; padding: 9px 6px; font-size: 13px; }
         .post-actions-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 8px;
-        }
-        .side-choice-box {
-            background-color: #302e2b;
-            border: 1px solid #4b4845;
-            border-radius: 8px;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-        .side-choice-title {
-            font-size: 13.5px;
-            font-weight: 700;
-            color: #e6e4e0;
-            text-align: center;
         }
         .hidden { display: none !important; }
 
@@ -1200,7 +1183,6 @@
     let boardOrientation = 'w';
     let isReviewingAllMoves = false;
 
-    /* Arrow & Right-click Square Notes State */
     let arrowsList = [];
     let markedSquaresMap = {};
     let isDrawingArrow = false;
@@ -1238,7 +1220,6 @@
     }
 
     function startFromLobbyAi(side) {
-        document.getElementById('lobbyEloSelect').value = document.getElementById('lobbyEloSelect').value || '1200';
         document.getElementById('lobby-screen').classList.add('hidden');
         startGame(side);
     }
@@ -1496,7 +1477,6 @@
         renderBoard(viewingPastMove || !gameActive ? (snapshots[viewIndex]?.fen || null) : null, null, !gameActive && viewIndex === snapshots.length - 1);
     }
 
-    /* Arrow & Square Annotation Helpers */
     function resolvePaletteKey(e) {
         if (e.shiftKey) return 'green';
         if (e.altKey) return 'blue';
